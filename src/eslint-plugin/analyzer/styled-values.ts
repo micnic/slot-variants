@@ -1116,6 +1116,8 @@ const getExtendedStyles = (
 		visiting.add(call);
 
 		const parentStyles = resolveParentStyles(extend, ctx, visiting);
+		visiting.delete(call);
+
 		const { parents } = parentStyles;
 		const inherited: Inherited = {
 			slots: new Set(parents.flatMap((styles) => [...styles.slotNames])),

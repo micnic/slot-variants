@@ -1854,6 +1854,19 @@ looped({ class: 'p-4' });`,
 	}
 );
 
+// A parent two components extend is read in full for both, whichever is read
+// first.
+RESTYLE_INVALID.push({
+	code: `${IMPORT}const grandRoot = sv({ base: 'p-2', variants: {} });
+const root = sv({ extend: grandRoot, variants: {} });
+const left = sv({ extend: root, variants: {} });
+const right = sv({ extend: root, variants: {} });
+const child = sv({ extend: [left, right], variants: {} });
+child({ class: 'm-1' });
+right({ class: 'p-4' });`,
+	errors: [restyle('p-4', 'p-2')]
+});
+
 export const RESTYLE_SVELTE_INVALID = [
 	// A result held in `$derived` or `$derived.by` reads like the result
 	// itself.
