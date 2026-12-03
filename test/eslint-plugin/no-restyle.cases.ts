@@ -1854,6 +1854,17 @@ looped({ class: 'p-4' });`,
 	}
 );
 
+// A config without slots takes a slot object, and its result is a class
+// string, groups or not.
+RESTYLE_INVALID.push({
+	code: `import { sv, cn } from 'slot-variants';
+const btn = sv({ base: 'p-2', variants: {} });
+const grouped = sv({ base: 'm-2', groups: { all: ['base'] }, variants: {} });
+btn({ class: { base: 'p-4' } });
+cn(grouped(), 'm-4');`,
+	errors: [restyle('p-4', 'p-2'), restyle('m-4', 'm-2')]
+});
+
 // A parent two components extend is read in full for both, whichever is read
 // first.
 RESTYLE_INVALID.push({

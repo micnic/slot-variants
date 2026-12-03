@@ -1502,10 +1502,13 @@ export const literalStyles = (literals: ReadonlyArray<Entry>): StyledClasses =>
 	asBaseStyled(buildLiteralStyles(literals));
 
 // Whether a component's result is a per-slot object rather than a string: it
-// has a slot besides `base`, or a group, which only a slot of its own reaches.
-const hasSlotsBesidesBase = ({ slotNames }: InternalStyles): boolean => {
+// has a slot besides `base`. A group is no slot of its own.
+const hasSlotsBesidesBase = ({
+	slotNames,
+	groupSlots
+}: InternalStyles): boolean => {
 	for (const name of slotNames) {
-		if (name !== 'base') {
+		if (name !== 'base' && !groupSlots.has(name)) {
 			return true;
 		}
 	}

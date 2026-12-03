@@ -217,26 +217,19 @@ export const collectSlotKeyedProperties = (
 	return properties;
 };
 
-// Every name a per-slot object may be keyed by: the declared slots plus the
-// group names that stand for them, mirroring how `sv()` reads those objects.
-// `base` is in it once a `slots` object is declared, even one holding `base`
-// alone, and never otherwise, as a config without slots takes no slot object.
+// Every name a per-slot object may be keyed by: `base`, the declared slots and
+// the group names that stand for them, mirroring how `sv()` reads those
+// objects. `base` is always a slot, so a config without slots takes one too.
 export const getConfigSlotNames = (
 	config: ReadonlyMap<string, Node>,
 	sourceCode: SourceCode
 ): ReadonlySet<string> => {
 	const slots = resolveContainer(config.get('slots'), sourceCode);
 	const groups = getConfigRecord(config, 'groups', sourceCode);
-	const slotNames = new Set(getProperties(slots).keys());
+	const slotNames = new Set(['base', ...getProperties(slots).keys()]);
 
 	for (const groupName of groups.keys()) {
 		slotNames.add(groupName);
-	}
-
-	if (slots?.type === 'ObjectExpression') {
-		slotNames.add('base');
-	} else {
-		slotNames.delete('base');
 	}
 
 	return slotNames;

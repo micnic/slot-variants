@@ -1219,6 +1219,13 @@ export const NO_CONFLICTING_NS_VALID = [
 
 export const NO_CONFLICTING_NS_INVALID = [
 	{
+		// A config without slots still takes slot objects, read per slot.
+		code:
+			IMPORT +
+			"sv({ base: 'flex', variants: { size: { sm: { base: 'p-2 p-4' } } } });",
+		errors: repeat(conflict('p-2, p-4'), 2)
+	},
+	{
 		// A namespace member named by a static key is the export it names.
 		code: IMPORT_NS + "SV['sv']({ base: 'w-1 w-2', variants: {} });",
 		errors: [conflict('w-1, w-2'), conflict('w-1, w-2')]

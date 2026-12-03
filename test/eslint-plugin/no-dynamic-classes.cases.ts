@@ -3,9 +3,13 @@ import { IMPORT, IMPORT_CN, IMPORT_CREATE_SV, IMPORT_NS } from './helpers.ts';
 export const NO_DYNAMIC_CLASSES_VALID = [
 	// A result held in a Solid `createMemo` is read through its accessor.
 	"import { sv, cn } from 'slot-variants';\nimport { createMemo } from 'solid-js';\nconst card = sv({ slots: { head: 'px-4' } });\nconst classes = createMemo(() => card());\ncn(classes().head, 'px-8');",
-	// A config declaring only the `base` slot still takes slot objects.
+	// A config declaring only the `base` slot, or no slots, still takes slot
+	// objects, and its result is a class string, groups or not.
 	IMPORT +
 		"sv({ slots: { base: 'p-2' }, variants: { a: { x: { base: 'm-1' } } }, compoundVariants: [{ a: 'x', class: { base: 'm-2' } }] });",
+	IMPORT +
+		"sv({ variants: { a: { x: { base: 'm-1' } } }, compoundVariants: [{ a: 'x', class: { base: 'm-2' } }] });",
+	"import { sv, cn } from 'slot-variants';\nconst btn = sv({ base: 'p-2', groups: { all: ['base'] }, variants: {} });\ncn(btn());",
 	// Keys named like `Object.prototype` members are no config keys.
 	IMPORT_CREATE_SV + "createSV({ toString: 'x', __defineGetter__: 'y' });",
 	// Static class strings in cn-style call.
@@ -585,16 +589,6 @@ export const NO_DYNAMIC_CLASSES_INVALID = [
 				slots: { body: 'p-4' },
 				variants: { size: { sm: 'text-sm' } },
 				compoundVariants: [{ size: 'sm', class: { header: 'font-bold' } }]
-			});`,
-		errors: 1
-	},
-	{
-		// Without slots a compoundVariants class can't be a record.
-		code:
-			IMPORT +
-			`sv({
-				variants: { size: { sm: 'text-sm' } },
-				compoundVariants: [{ size: 'sm', class: { base: 'font-bold' } }]
 			});`,
 		errors: 1
 	},
