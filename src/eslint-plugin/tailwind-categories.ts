@@ -28,6 +28,7 @@ type PrefixSpec = {
 	variable?: string;
 	reverseComposes?: boolean;
 	arbitraryImage?: boolean;
+	arbitraryPosition?: boolean;
 	namedColors?: boolean;
 	fallback: string;
 };
@@ -265,6 +266,169 @@ const DASH_COUNT_PREFIXES: ReadonlySet<string> = new Set([
 	'z',
 	'zoom'
 ]);
+
+// The CSS named colors, which Tailwind reads a bare arbitrary word as
+// (`text-[red]`), with the two color keywords.
+const CSS_NAMED_COLORS: ReadonlySet<string> = new Set([
+	'aliceblue',
+	'antiquewhite',
+	'aqua',
+	'aquamarine',
+	'azure',
+	'beige',
+	'bisque',
+	'black',
+	'blanchedalmond',
+	'blue',
+	'blueviolet',
+	'brown',
+	'burlywood',
+	'cadetblue',
+	'chartreuse',
+	'chocolate',
+	'coral',
+	'cornflowerblue',
+	'cornsilk',
+	'crimson',
+	'cyan',
+	'darkblue',
+	'darkcyan',
+	'darkgoldenrod',
+	'darkgray',
+	'darkgreen',
+	'darkgrey',
+	'darkkhaki',
+	'darkmagenta',
+	'darkolivegreen',
+	'darkorange',
+	'darkorchid',
+	'darkred',
+	'darksalmon',
+	'darkseagreen',
+	'darkslateblue',
+	'darkslategray',
+	'darkslategrey',
+	'darkturquoise',
+	'darkviolet',
+	'deeppink',
+	'deepskyblue',
+	'dimgray',
+	'dimgrey',
+	'dodgerblue',
+	'firebrick',
+	'floralwhite',
+	'forestgreen',
+	'fuchsia',
+	'gainsboro',
+	'ghostwhite',
+	'gold',
+	'goldenrod',
+	'gray',
+	'green',
+	'greenyellow',
+	'grey',
+	'honeydew',
+	'hotpink',
+	'indianred',
+	'indigo',
+	'ivory',
+	'khaki',
+	'lavender',
+	'lavenderblush',
+	'lawngreen',
+	'lemonchiffon',
+	'lightblue',
+	'lightcoral',
+	'lightcyan',
+	'lightgoldenrodyellow',
+	'lightgray',
+	'lightgreen',
+	'lightgrey',
+	'lightpink',
+	'lightsalmon',
+	'lightseagreen',
+	'lightskyblue',
+	'lightslategray',
+	'lightslategrey',
+	'lightsteelblue',
+	'lightyellow',
+	'lime',
+	'limegreen',
+	'linen',
+	'magenta',
+	'maroon',
+	'mediumaquamarine',
+	'mediumblue',
+	'mediumorchid',
+	'mediumpurple',
+	'mediumseagreen',
+	'mediumslateblue',
+	'mediumspringgreen',
+	'mediumturquoise',
+	'mediumvioletred',
+	'midnightblue',
+	'mintcream',
+	'mistyrose',
+	'moccasin',
+	'navajowhite',
+	'navy',
+	'oldlace',
+	'olive',
+	'olivedrab',
+	'orange',
+	'orangered',
+	'orchid',
+	'palegoldenrod',
+	'palegreen',
+	'paleturquoise',
+	'palevioletred',
+	'papayawhip',
+	'peachpuff',
+	'peru',
+	'pink',
+	'plum',
+	'powderblue',
+	'purple',
+	'rebeccapurple',
+	'red',
+	'rosybrown',
+	'royalblue',
+	'saddlebrown',
+	'salmon',
+	'sandybrown',
+	'seagreen',
+	'seashell',
+	'sienna',
+	'silver',
+	'skyblue',
+	'slateblue',
+	'slategray',
+	'slategrey',
+	'snow',
+	'springgreen',
+	'steelblue',
+	'tan',
+	'teal',
+	'thistle',
+	'tomato',
+	'turquoise',
+	'violet',
+	'wheat',
+	'white',
+	'whitesmoke',
+	'yellow',
+	'yellowgreen',
+	'transparent',
+	'currentcolor'
+]);
+
+// A bracketed bare word (`[red]`), before any `/opacity` modifier.
+const BRACKETED_WORD = /^\[([a-z]+)\]/i;
+
+// A bracketed background position (`[center]`, `[50%]`, `[10px_20px]`): only
+// position keywords, lengths and percentages.
+const BRACKETED_POSITION =
+	/^\[(?:(?:center|top|bottom|left|right|[+-]?(?:\d+\.?\d*|\.\d+)(?:%|[a-z]+)?)(?:_|(?=\])))+\]$/;
 
 const COLOR_FUNCTIONS = [
 	'rgb',
@@ -955,6 +1119,7 @@ const PREFIX_SPECS: ReadonlyMap<string, PrefixSpec> = new Map(
 				['opacity', ['opacity']]
 			]),
 			arbitraryImage: true,
+			arbitraryPosition: true,
 			fallback: 'color'
 		},
 		border: {
@@ -1507,10 +1672,18 @@ export const buildExclusiveGroupMap = (
 	return map;
 };
 
+// A bracketed CSS named color (`[red]`, `[rebeccapurple]/50`). Any other bare
+// word (`[large]`, `[thin]`) isn't one.
+const isNamedColorValue = (segment: string): boolean => {
+	const word = BRACKETED_WORD.exec(segment)?.[1];
+
+	return word !== undefined && CSS_NAMED_COLORS.has(word.toLowerCase());
+};
+
 // Detects an arbitrary color value (`text-[#f00]`, `bg-[rgb(0,0,0)]`,
-// `text-[color:var(--x)]`) so it classifies as a color rather than falling
-// into the size/width bucket. A bracketed length (`text-[16px]`) or otherwise
-// un-hinted value, a bare word (`text-[red]`) included, is left alone.
+// `text-[color:var(--x)]`, `text-[red]`) so it classifies as a color rather
+// than falling into the size/width bucket. A bracketed length (`text-[16px]`)
+// or otherwise un-hinted value is left alone.
 const isArbitraryColorValue = (segment: string): boolean => {
 	if (!segment.startsWith('[')) {
 		return false;
@@ -1522,7 +1695,10 @@ const isArbitraryColorValue = (segment: string): boolean => {
 		return true;
 	}
 
-	return COLOR_FUNCTIONS.some((fn) => inner.startsWith(`${fn}(`));
+	return (
+		isNamedColorValue(segment) ||
+		COLOR_FUNCTIONS.some((fn) => inner.startsWith(`${fn}(`))
+	);
 };
 
 // Detects an arbitrary image value (`bg-[url(/hero.png)]`,
@@ -1654,6 +1830,12 @@ const baseCategory = (
 
 	if (spec.arbitraryImage === true && isArbitraryImageValue(head)) {
 		return 'image';
+	}
+
+	// Tailwind reads an untyped length, percentage or position keyword as a
+	// background position, and only what's left as a color.
+	if (spec.arbitraryPosition === true && BRACKETED_POSITION.test(head)) {
+		return 'position';
 	}
 
 	// A color-capable prefix keys an arbitrary color to `color` regardless of

@@ -38,12 +38,17 @@ type LayerValue =
 
 type LayerRecord = { readonly [key: string]: LayerValue };
 
+// A map of class values at any depth, read for the keys it names.
+type KeyTree = ConfigClassValue | number | boolean | KeyTreeRecord;
+
+type KeyTreeRecord = { readonly [key: string]: KeyTree };
+
 const { isArray } = Array;
 const { entries, fromEntries, keys } = Object;
 
 // Each config-based `sv()` result, mapped to the layers it was built from:
 // the own configs of its ancestors, in merge order, then its own.
-const layersByFn = new WeakMap<AnyFn, readonly RawConfig[]>();
+const layersByFn = new WeakMap<object, readonly RawConfig[]>();
 
 /**
  * Remembers the layers a variant function was built from, so that other
@@ -54,6 +59,19 @@ export const recordLayers = (
 	layers: readonly RawConfig[]
 ) => {
 	layersByFn.set(variantFn, layers);
+};
+
+/**
+ * Tells whether a class record's `extend` value names a component, which
+ * makes the record a config written without `slots` or `variants`. A class
+ * record holds any value, so this one is read as such.
+ */
+export const namesComponent = (value: unknown): boolean => {
+	if (isArray(value)) {
+		return value.some(namesComponent);
+	}
+
+	return typeof value === 'function' && layersByFn.has(value);
 };
 
 const getLayers = (parent: AnyFn) => {
@@ -419,22 +437,103 @@ const isSameValue = (first: LayerValue, second: LayerValue): boolean => {
 	return false;
 };
 
+// The keys a map names at every depth, whatever its values are.
+const toKeyTree = (value: KeyTree): LayerValue => {
+	if (!isPlainObject(value)) {
+		return '';
+	}
+
+	return fromEntries(
+		entries(value).map(([key, item]) => [key, toKeyTree(item)])
+	);
+};
+
+// A list of names in a set order, each once.
+const toNameSet = (names: NameList): readonly string[] =>
+	[...new Set(resolveNames(names, []))].sort();
+
+/**
+ * What the types record of a layer: the names it declares and the options it
+ * sets, without its classes or values. Two layers with the same shape have
+ * the same types.
+ */
+const toShape = (layer: RawConfig): LayerRecord => {
+	const { groups = {}, defaultVariants = {} } = layer;
+
+	return {
+		slots: toKeyTree(layer.slots),
+		groups: fromEntries(
+			entries(groups).map(([key, slots]) => [key, toNameSet(slots)])
+		),
+		variants: toKeyTree(layer.variants),
+		presets: toKeyTree(layer.presets),
+		required: toNameSet(layer.requiredVariants),
+		multi: toNameSet(layer.multiSlots),
+		defaulted: toNameSet(
+			keys(defaultVariants).filter(
+				(key) => defaultVariants[key] !== undefined
+			)
+		),
+		introspection: layer.introspection
+	};
+};
+
+/**
+ * A layer shaped like one of an earlier parent, as it is merged: the types
+ * can't tell the two apart and count them as one, so it requires nothing
+ * again. Introspection is kept on, as types that do tell them apart turn it
+ * on too.
+ */
+const toTwinLayer = (layer: RawConfig): RawConfig => {
+	const twin: RawConfig = { ...layer, requiredVariants: undefined };
+
+	if (layer.introspection !== true) {
+		twin.introspection = undefined;
+	}
+
+	return twin;
+};
+
+/**
+ * A parent's layer as it joins the layers of the earlier parents: left out
+ * when one of them has the same config, and merged as its twin when one has
+ * the same shape.
+ */
+const toAddedLayers = (
+	layer: RawConfig,
+	seen: readonly RawConfig[]
+): RawConfig[] => {
+	if (seen.some((known) => isSameValue(known, layer))) {
+		return [];
+	}
+
+	if (seen.some((known) => isSameValue(toShape(known), toShape(layer)))) {
+		return [toTwinLayer(layer)];
+	}
+
+	return [layer];
+};
+
 /**
  * The layers of the components a config extends, left to right: an ancestor
  * two parents share is merged where it first appears. A parent's layer with
  * the same config as one of an earlier parent counts as that one, as their
- * types can't be told apart either; a parent's own layers are all kept.
+ * types can't be told apart either, and one that differs only by its classes
+ * or values still adds those; a parent's own layers are all kept.
  */
 export const getParentLayers = (extend: ExtendInput): RawConfig[] => {
 	const layers: RawConfig[] = [];
+	// The layers as the earlier parents hold them, which a twin's aren't
+	const seen: RawConfig[] = [];
 
 	for (const parent of toParentList(extend)) {
-		// Filtered before any is added, so only earlier parents are compared
-		const added = getLayers(parent).filter(
-			(layer) => !layers.some((known) => isSameValue(known, layer))
-		);
+		const parentLayers = getLayers(parent);
 
-		layers.push(...added);
+		// Added before any is seen, so only earlier parents are compared
+		layers.push(
+			...parentLayers.flatMap((layer) => toAddedLayers(layer, seen))
+		);
+		seen.push(...parentLayers);
 	}
 
 	return layers;

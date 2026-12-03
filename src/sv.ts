@@ -4,6 +4,7 @@ import {
 	compileConfig,
 	getOwn,
 	isConfig,
+	isPlainObject,
 	isReservedProp
 } from './sv/compile.ts';
 import { createExplain } from './sv/explain.ts';
@@ -11,6 +12,7 @@ import {
 	getParentLayers,
 	hasParents,
 	mergeLayers,
+	namesComponent,
 	recordLayers,
 	toLayer
 } from './sv/extend.ts';
@@ -525,6 +527,14 @@ export const createSV = <
 
 		// Treat this as a `cn()`-style call when no config is provided
 		if (!isConfig(last)) {
+			// A config is told by its `slots` or `variants`, so one with
+			// neither would be merged as class names
+			if (isPlainObject(last) && namesComponent(last.extend)) {
+				throw new Error(
+					'A config with "extend" must define "slots" or "variants"'
+				);
+			}
+
 			return cn(...args);
 		}
 

@@ -667,6 +667,15 @@ export const NO_CONFLICTING_DUP_INVALID = [
 ];
 
 export const NO_CONFLICTING_NS_VALID = [
+	// A bracketed CSS color name is a color, beside a width or a size.
+	IMPORT_CN +
+		"cn('border-[red]', 'border-2'); cn('text-[RebeccaPurple]/50', 'text-sm'); cn('outline-[3px]', 'outline-[red]');",
+	// Any other bracketed word isn't a color.
+	IMPORT_CN + "cn('text-[large]', 'text-red-500');",
+	// A bracketed length, percentage or position keyword is a background
+	// position, beside a color.
+	IMPORT_CN +
+		"cn('bg-[center]', 'bg-red-500'); cn('bg-[50%]', 'bg-[red]'); cn('bg-[10px_.5rem]', 'bg-[#fff]');",
 	// A `const` holding itself is left unread rather than walked forever.
 	IMPORT +
 		"const list = ['p-2', list];\nconst v = { size: v };\nconst s = { a: s };\nsv({ base: list, slots: s, variants: v });\nsv(list);",
@@ -2616,6 +2625,16 @@ export const NO_CONFLICTING_NS_INVALID = [
 	{
 		code: IMPORT_CN + "cn('inset-e-4', 'end-2');",
 		errors: repeat(conflictCn('end-2, inset-e-4'), 2)
+	},
+	{
+		// A bracketed CSS color name collides with another color.
+		code: IMPORT_CN + "cn('text-[red]', 'text-blue-500');",
+		errors: repeat(conflictCn('text-[red], text-blue-500'), 2)
+	},
+	{
+		// A bracketed background position collides with a position keyword.
+		code: IMPORT_CN + "cn('bg-[left_50%]', 'bg-top');",
+		errors: repeat(conflictCn('bg-[left_50%], bg-top'), 2)
 	},
 	{
 		// Two font-feature-settings values conflict, distinct from weight and

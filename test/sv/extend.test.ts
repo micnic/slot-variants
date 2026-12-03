@@ -873,6 +873,67 @@ t.test('a factory default fills in introspection no parent sets', (t) => {
 	t.end();
 });
 
+t.test('a parent shaped like an earlier one requires nothing again', (t) => {
+	const required = sv({
+		variants: { size: { sm: 'a', lg: 'b' } },
+		requiredVariants: ['size']
+	});
+	const defaulted = sv({
+		variants: { size: { sm: 'c', lg: 'd' } },
+		defaultVariants: { size: 'sm' }
+	});
+	const twin = sv({
+		variants: { size: { sm: 'e', lg: 'f' } },
+		requiredVariants: ['size']
+	});
+	const child = sv({ extend: [required, defaulted, twin], variants: {} });
+	const pair = sv({ extend: [required, twin], variants: {} });
+
+	// The types can't tell `twin` from `required` here either, though its
+	// classes differ.
+	t.equal(child(), 'a c e', 'the twin adds its classes only');
+	t.equal(child({ size: 'lg' }), 'b d f', 'for every value');
+	t.throws(
+		// @ts-expect-error - the first parent's requirement stays
+		() => pair(),
+		{ message: 'Missing required variant: "size"' },
+		'a requirement nothing lifts stays'
+	);
+
+	const hidden = sv({
+		slots: { icon: 'a' },
+		groups: { all: ['base', 'icon'] },
+		variants: { tone: { soft: 'b' } },
+		introspection: false
+	});
+	const shown = sv({ variants: { on: { yes: 'c' } }, introspection: true });
+	const hiddenTwin = sv({
+		slots: { icon: 'a' },
+		groups: { all: ['icon', 'base'] },
+		variants: { tone: { soft: 'e' } },
+		introspection: false
+	});
+	const merged = sv({ extend: [hidden, shown, hiddenTwin], variants: {} });
+
+	t.equal(merged.getMaxEntries(), 4, 'the twin leaves introspection on');
+	t.same(
+		merged({ tone: 'soft' }),
+		{ base: 'b e', icon: 'a a' },
+		'the twin classes stay'
+	);
+
+	const shownTwin = sv({
+		variants: { on: { yes: 'f' } },
+		introspection: true
+	});
+	const turnedOn = sv({ extend: [shown, hidden, shownTwin], variants: {} });
+
+	// Types that tell the twins apart turn introspection on, so it is.
+	t.ok('getMaxEntries' in turnedOn, 'a twin turning introspection on does');
+
+	t.end();
+});
+
 t.test('merges a shared ancestor once', (t) => {
 	const root = sv('a', {
 		variants: { s: { x: 'ax' } },
@@ -1143,6 +1204,27 @@ t.test('throws when extend names something other than a component', (t) => {
 		{ message: 'extend must be an sv() component' },
 		'in a list'
 	);
+
+	t.end();
+});
+
+t.test('throws for a config with extend but no slots or variants', (t) => {
+	const parent = sv({ base: 'a', variants: {} });
+
+	t.throws(
+		// @ts-expect-error - a config defines slots or variants
+		() => sv({ extend: parent, base: 'b' }),
+		{ message: 'A config with "extend" must define "slots" or "variants"' },
+		'a single parent'
+	);
+	t.throws(
+		// @ts-expect-error - a config defines slots or variants
+		() => sv('b', { extend: [parent] }),
+		{ message: 'A config with "extend" must define "slots" or "variants"' },
+		'a list of parents'
+	);
+	t.equal(sv({ extend: true }), 'extend', 'a class named extend is one');
+	t.equal(sv({ extend: [true] }), 'extend', 'whatever its condition');
 
 	t.end();
 });

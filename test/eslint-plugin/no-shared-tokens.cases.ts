@@ -1335,6 +1335,29 @@ export const NO_SHARED_TOKENS_INVALID = [
 		)
 	},
 	{
+		// A defaulted variant of a config extending others: the suggestion
+		// names both what `null` and what a parent's values change.
+		code:
+			IMPORT +
+			"const parent = sv({ variants: { size: { xl: 'text-xl' } } }); sv({ extend: parent, variants: { size: { sm: 'rounded p-1', lg: 'rounded p-4' } }, defaultVariants: { size: 'sm' } });",
+		output: null,
+		errors: repeat(
+			{
+				...shared('rounded', 'size'),
+				suggestions: [
+					{
+						messageId: 'liftSharedDefaultInherited',
+						data: { variant: 'size', slot: 'base' },
+						output:
+							IMPORT +
+							"const parent = sv({ variants: { size: { xl: 'text-xl' } } }); sv({ base: 'rounded', extend: parent, variants: { size: { sm: 'p-1', lg: 'p-4' } }, defaultVariants: { size: 'sm' } });"
+					}
+				]
+			},
+			2
+		)
+	},
+	{
 		// A parent in `extend` may pass on a merging `postProcess`, so moving
 		// the compound's class ahead of the later variant's is a suggestion.
 		code:

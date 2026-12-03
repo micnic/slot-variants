@@ -363,6 +363,13 @@ const getSharedTokensRemedy = (
 		applySharedTokensFixPlan(fixer, plan);
 	const data = { variant: variantKey, slot };
 
+	// Both caveats hold for a defaulted variant of a config extending others
+	if (coverage === 'default' && inherits) {
+		return {
+			suggest: [{ messageId: 'liftSharedDefaultInherited', data, fix }]
+		};
+	}
+
 	if (coverage === 'default') {
 		return { suggest: [{ messageId: 'liftShared', data, fix }] };
 	}

@@ -1026,12 +1026,15 @@ type VariantFn<
 } & (I extends true ? IntrospectionValues<S, G, V, P, M, R> : unknown);
 
 // A class value `sv()` takes: a record naming `slots` or `variants` would be
-// read as a config, so it's rejected. A record typed with an index signature
-// names no key, so it's taken.
+// read as a config, so it's rejected, and so is one whose `extend` names a
+// component, a config left without either. A record typed with an index
+// signature names no key, so it's taken.
 export type NonConfigClassArg<T> =
 	T extends Record<string, unknown>
 		? [Extract<keyof T, 'slots' | 'variants'>] extends [never]
-			? T
+			? T extends { extend: ExtendInput }
+				? never
+				: T
 			: never
 		: T;
 
