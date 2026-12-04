@@ -16,8 +16,14 @@ type ListElement = {
 };
 
 // Where a line ends, at a `\n` or the `\r` of a `\r\n`, or where the list
-// closes, right after a trailing comma.
-const LINE_OR_LIST_ENDS: ReadonlySet<string> = new Set(['\n', '\r', ')', ']']);
+// (a call, array or object) closes, right after a trailing comma.
+const LINE_OR_LIST_ENDS: ReadonlySet<string> = new Set([
+	'\n',
+	'\r',
+	')',
+	']',
+	'}'
+]);
 
 // `charAt` returns '' past either end of the string, so neither of the walks
 // below needs a bounds check.
@@ -123,8 +129,8 @@ export const countListItems = (list: ListItems): number => {
 	return count;
 };
 
-// Removes `node` along with one adjacent comma so the surrounding call/array
-// literal stays syntactically valid, and with the separating whitespace
+// Removes `node` along with one adjacent comma so the surrounding call, array
+// or object literal stays syntactically valid, and with the separating whitespace
 // on that same side so no double space or dangling indent is left behind.
 // Returns null when removal would empty the list — that's reported
 // separately, so we leave it for the developer — or would delete a comment.

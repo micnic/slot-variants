@@ -264,6 +264,15 @@ export const NO_EMPTY_CLASSES_INVALID = [
 		output: IMPORT + "sv({ base: ['a',], variants: {} });",
 		errors: [{ messageId: 'emptyString' }]
 	},
+	...[
+		"sv({ variants: {}, base: '', });",
+		"sv({ variants: {}, base: '',});"
+	].map((code) => ({
+		// So does the last property of an object.
+		code: IMPORT + code,
+		output: IMPORT + 'sv({ variants: {},});',
+		errors: [{ messageId: 'emptyString' }]
+	})),
 	{
 		// A comment in the removed range would be lost, so there's no fix.
 		code: IMPORT_CN + "cn('flex', '' /* keep */, 'block');",
