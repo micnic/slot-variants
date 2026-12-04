@@ -847,7 +847,7 @@ const getDefaultBaseStyles = (
 
 	const base = getProperties(match.config).get('base');
 
-	if (base === undefined) {
+	if (base === undefined || !isDefinedValue(base, ctx.sourceCode)) {
 		return null;
 	}
 
@@ -878,9 +878,17 @@ export const readFactoryDefaults = (
 	}
 
 	const required = props.get('requiredVariants');
+	// A default left `undefined` is as good as omitted
+	const defaultKeys = new Set<string>();
+
+	for (const [key, value] of props) {
+		if (isDefinedValue(value, ctx.sourceCode)) {
+			defaultKeys.add(key);
+		}
+	}
 
 	return {
-		defaultKeys: new Set(props.keys()),
+		defaultKeys,
 		requiresAll:
 			required !== undefined && isLiteralTrue(ctx.resolve(required)),
 		base

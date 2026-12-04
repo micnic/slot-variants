@@ -946,5 +946,15 @@ export const NO_EMPTY_CLASSES_INVALID = [
 			{ messageId: 'emptyString' },
 			{ messageId: 'emptyConfig', data: { key: 'defaultVariants' } }
 		]
+	},
+	{
+		// A factory default left `undefined` is as good as omitted.
+		code:
+			IMPORT_CREATE_SV +
+			"const mySv = createSV({ base: undefined });\nmySv({ base: '', variants: {} });",
+		output:
+			IMPORT_CREATE_SV +
+			'const mySv = createSV({ base: undefined });\nmySv({ variants: {} });',
+		errors: [{ messageId: 'emptyString' }]
 	}
 ];

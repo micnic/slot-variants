@@ -873,5 +873,23 @@ export const SV_CONFIG_STYLE_BASE_INVALID = [
 		output:
 			IMPORT_CREATE_SV +
 			"const mySv = createSV({ cacheSize: 1 });\nmySv({ base: 'flex', variants: {} });"
+	},
+	{
+		// A factory `base` left `undefined` is as good as omitted.
+		code:
+			IMPORT_CREATE_SV +
+			"const mySv = createSV({ base: undefined });\nmySv('flex', { variants: {} });",
+		errors: [
+			{
+				messageId: 'wrongBaseStyle',
+				data: {
+					style: 'a "base" field in the config',
+					found: 'a separate leading argument'
+				}
+			}
+		],
+		output:
+			IMPORT_CREATE_SV +
+			"const mySv = createSV({ base: undefined });\nmySv({ base: 'flex', variants: {} });"
 	}
 ];

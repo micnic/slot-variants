@@ -282,6 +282,16 @@ export const NO_SHARED_TOKENS_INVALID = [
 		})
 	),
 	{
+		// So are factory defaults left `undefined`: a `base` is created.
+		code:
+			IMPORT_CREATE_SV +
+			"const mySv = createSV({ base: undefined, postProcess: undefined });\nmySv({ variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });",
+		output:
+			IMPORT_CREATE_SV +
+			"const mySv = createSV({ base: undefined, postProcess: undefined });\nmySv({ base: 'p-2', variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });",
+		errors: repeat(shared('p-2', 'size'), 2)
+	},
+	{
 		// A factory's `requiredVariants: true` makes every variant required,
 		// read through a `const` binding too.
 		code:
