@@ -21,7 +21,11 @@ import {
 	getConfigProperties,
 	getStrictProperties
 } from './properties.ts';
-import { isLiteralTrue, isUndefinedValue } from './static-predicates.ts';
+import {
+	isDefinedValue,
+	isLiteralTrue,
+	isUndefinedValue
+} from './static-predicates.ts';
 import {
 	COMPOUND_NON_MATCHER_KEYS,
 	extractTokens,
@@ -854,6 +858,24 @@ const checkCompoundsForSingleKey = (
 	});
 };
 
+// Whether an `extend` value may name a parent: set, and not an empty list.
+const namesParents = (
+	extend: Node | undefined,
+	sourceCode: SourceCode
+): boolean => {
+	if (extend === undefined) {
+		return false;
+	}
+
+	const resolved = resolveStaticValue(extend, sourceCode);
+
+	if (resolved.type === 'ArrayExpression') {
+		return resolved.elements.length > 0;
+	}
+
+	return !isUndefinedValue(resolved);
+};
+
 export const analyzeSharedTokens = (
 	context: Rule.RuleContext,
 	configNode: ObjectExpression,
@@ -884,9 +906,11 @@ export const analyzeSharedTokens = (
 	};
 
 	// A parent in `extend` may pass on a merging `postProcess` too.
-	const inherits = config.has('extend');
+	const inherits = namesParents(config.get('extend'), sourceCode);
 	const suggestOnly =
-		inheritsPostProcess || inherits || config.has('postProcess');
+		inheritsPostProcess ||
+		inherits ||
+		isDefinedValue(config.get('postProcess'), sourceCode);
 
 	const compoundScope: CompoundScope = { canEdit, suggestOnly };
 

@@ -268,6 +268,19 @@ export const NO_SHARED_TOKENS_VALID = [
 ];
 
 export const NO_SHARED_TOKENS_INVALID = [
+	...['extend: [], ', 'extend: undefined, ', 'postProcess: undefined, '].map(
+		(option) => ({
+			// An `extend` naming no parent and a `postProcess` left `undefined`
+			// are as good as omitted, so the fix is still applied.
+			code:
+				IMPORT +
+				`sv({ ${option}variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });`,
+			output:
+				IMPORT +
+				`sv({ base: 'p-2', ${option}variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });`,
+			errors: repeat(shared('p-2', 'size'), 2)
+		})
+	),
 	{
 		// A factory's `requiredVariants: true` makes every variant required,
 		// read through a `const` binding too.

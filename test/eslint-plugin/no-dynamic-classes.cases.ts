@@ -1,4 +1,10 @@
-import { IMPORT, IMPORT_CN, IMPORT_CREATE_SV, IMPORT_NS } from './helpers.ts';
+import {
+	IMPORT,
+	IMPORT_CN,
+	IMPORT_CREATE_SV,
+	IMPORT_NS,
+	IMPORT_SV_CN
+} from './helpers.ts';
 
 export const NO_DYNAMIC_CLASSES_VALID = [
 	// A result held in a Solid `createMemo` is read through its accessor.
@@ -9,7 +15,8 @@ export const NO_DYNAMIC_CLASSES_VALID = [
 		"sv({ slots: { base: 'p-2' }, variants: { a: { x: { base: 'm-1' } } }, compoundVariants: [{ a: 'x', class: { base: 'm-2' } }] });",
 	IMPORT +
 		"sv({ variants: { a: { x: { base: 'm-1' } } }, compoundVariants: [{ a: 'x', class: { base: 'm-2' } }] });",
-	"import { sv, cn } from 'slot-variants';\nconst btn = sv({ base: 'p-2', groups: { all: ['base'] }, variants: {} });\ncn(btn());",
+	IMPORT_SV_CN +
+		"const btn = sv({ base: 'p-2', groups: { all: ['base'] }, variants: {} });\ncn(btn());",
 	// Keys named like `Object.prototype` members are no config keys.
 	IMPORT_CREATE_SV + "createSV({ toString: 'x', __defineGetter__: 'y' });",
 	// Static class strings in cn-style call.

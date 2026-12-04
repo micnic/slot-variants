@@ -1857,12 +1857,25 @@ looped({ class: 'p-4' });`,
 // A config without slots takes a slot object, and its result is a class
 // string, groups or not.
 RESTYLE_INVALID.push({
-	code: `import { sv, cn } from 'slot-variants';
-const btn = sv({ base: 'p-2', variants: {} });
+	code: `${IMPORT_SV_CN}const btn = sv({ base: 'p-2', variants: {} });
 const grouped = sv({ base: 'm-2', groups: { all: ['base'] }, variants: {} });
 btn({ class: { base: 'p-4' } });
 cn(grouped(), 'm-4');`,
 	errors: [restyle('p-4', 'p-2'), restyle('m-4', 'm-2')]
+});
+
+// A config's `base` or `extend` left `undefined` is as good as omitted: the
+// factory's `base` still applies, and no parent may set a default.
+RESTYLE_VALID.push(
+	`${IMPORT}const b = sv({ extend: undefined, variants: { size: { sm: 'p-2' } } });
+b({ class: 'p-4' });`
+);
+
+RESTYLE_INVALID.push({
+	code: `${IMPORT_CREATE_SV}const f = createSV({ base: 'p-2' });
+const b = f({ base: undefined, variants: {} });
+b({ class: 'p-4' });`,
+	errors: [restyle('p-4', 'p-2')]
 });
 
 // A parent two components extend is read in full for both, whichever is read

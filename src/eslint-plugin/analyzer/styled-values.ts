@@ -404,7 +404,8 @@ const buildStyles = (
 			)
 		]),
 		// Base args are folded into `base`, so they set it too
-		setsBase: config.has('base') || args.length > 0
+		setsBase:
+			isDefinedValue(config.get('base'), sourceCode) || args.length > 0
 	};
 };
 
@@ -923,7 +924,10 @@ const getFactoryBaseStyles = (
 ): InternalStyles | null => {
 	const properties = getStrictProperties(config);
 
-	if (properties === null || properties.has('base')) {
+	if (
+		properties === null ||
+		isDefinedValue(properties.get('base'), ctx.sourceCode)
+	) {
 		return null;
 	}
 
@@ -1150,7 +1154,7 @@ export const getCallStyles = (
 	const properties = getConfigProperties(config, ctx.sourceCode);
 	const extend = properties.get('extend');
 
-	if (extend !== undefined) {
+	if (extend !== undefined && isDefinedValue(extend, ctx.sourceCode)) {
 		return getExtendedStyles(call, config, extend, args, ctx, visiting);
 	}
 
