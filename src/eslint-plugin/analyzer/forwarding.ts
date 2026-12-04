@@ -1107,21 +1107,14 @@ export const createForwardingScan = (
 			return;
 		}
 
-		if (id.type === 'ObjectPattern') {
-			registerBindings(declared, id, source);
-
-			return;
-		}
-
 		if (id.type === 'ArrayPattern' && isSplitPropsCall(value)) {
 			registerSplitProps(declared, id, value, source);
 
 			return;
 		}
 
-		for (const variable of declared) {
-			propsObjects.set(variable, source);
-		}
+		// Only `splitProps()` returns props objects to array-destructure
+		registerPropsTarget(declared, id, source);
 	};
 
 	// A name a Vue template reads that no `<script>` or template binding

@@ -137,6 +137,20 @@ function Twice(props) {
 <Past class="p-4" />;
 <Missing class="p-4" />;
 <Twice class="p-4" />;`,
+	// Only `splitProps()` returns props objects to array-destructure: the
+	// elements of another call's result, or of the props, hold none.
+	IMPORT +
+		RESTYLE_BUTTON +
+		`function Helped(props) {
+	const [first] = useHelper(props);
+	return <button class={button(first)} />;
+}
+function Direct(props) {
+	const [first] = props;
+	return <button class={button(first)} />;
+}
+<Helped class="p-4" />;
+<Direct class="p-4" />;`,
 	// A spread of an object literal is read where it's written: its `size`
 	// replaces the one ahead of it, and the one after it replaces its own.
 	IMPORT +
