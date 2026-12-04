@@ -341,6 +341,44 @@ t.test('preset throws for invalid variant value at config time', (t) => {
 		'throws at config time for invalid preset variant value'
 	);
 
+	const variants = { size: { sm: 'p-2', lg: 'p-4', null: 'p-0' } };
+
+	t.throws(
+		() =>
+			sv('btn', {
+				variants,
+				// @ts-expect-error - array preset value, runtime check
+				presets: { large: { size: ['sm'] } }
+			}),
+		{ message: 'Preset "large" has invalid value "sm" for variant "size"' },
+		'throws for an array matching a value by string form'
+	);
+
+	t.throws(
+		() =>
+			sv('btn', {
+				variants,
+				// @ts-expect-error - object preset value, runtime check
+				presets: { large: { size: { toString: () => 'lg' } } }
+			}),
+		{ message: 'Preset "large" has invalid value "lg" for variant "size"' },
+		'throws for an object matching a value by string form'
+	);
+
+	t.throws(
+		() =>
+			sv('btn', {
+				variants,
+				// @ts-expect-error - null preset value, runtime check
+				presets: { large: { size: null } }
+			}),
+		{
+			message:
+				'Preset "large" has invalid value "null" for variant "size"'
+		},
+		'throws for null even when the variant has a "null" value'
+	);
+
 	t.end();
 });
 

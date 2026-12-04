@@ -472,7 +472,14 @@ const assertValidPresets = (
 				`Preset "${presetName}" references unknown variant "${variant}"`
 			);
 
-			if (value !== undefined && !hasVariantValue(variantValues, value)) {
+			if (value === undefined) {
+				continue;
+			}
+
+			if (
+				!isVariantValue(value) ||
+				!hasVariantValue(variantValues, value)
+			) {
 				throw new Error(
 					`Preset "${presetName}" has invalid value "${value}" for variant "${variant}"`
 				);
