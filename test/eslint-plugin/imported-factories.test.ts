@@ -228,6 +228,13 @@ t.test('a default-exported factory behind a type assertion', (t) => {
 						code: `import { customSV } from './factory/sv.ts';\n(customSV as any)${DUP_CONFIG}\ncustomSV!${DUP_CONFIG}\n(customSV satisfies unknown)${DUP_CONFIG}`,
 						filename: join(fixtureDir, 'page.ts'),
 						errors: repeat(dup('p-2'), 6)
+					},
+					{
+						// A type of the same name, declared first, is no other
+						// binding of the import.
+						code: `type customSV = string;\nimport { customSV } from './factory/sv.ts';\ncustomSV${DUP_CONFIG}`,
+						filename: join(fixtureDir, 'page.ts'),
+						errors: repeat(dup('p-2'), 2)
 					}
 				]
 			}

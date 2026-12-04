@@ -13,7 +13,11 @@ import {
 	matchSvCall
 } from './call-matching.ts';
 import { getImportSource, type ImportSource } from './components.ts';
-import { getDestructuredRead } from './const-bindings.ts';
+import {
+	findInLookupScope,
+	findSingleBinding,
+	getDestructuredRead
+} from './const-bindings.ts';
 import {
 	getModuleContext,
 	type ModuleContext,
@@ -193,13 +197,17 @@ const findCalleeImport = (
 		return null;
 	}
 
-	const def = ctx.variableOf(resolved)?.defs[0];
+	const binding = findInLookupScope(
+		resolved,
+		ctx.sourceCode,
+		findSingleBinding
+	);
 
-	if (def === undefined || def.type !== 'ImportBinding') {
+	if (binding?.def.type !== 'ImportBinding') {
 		return null;
 	}
 
-	return getImportSource(def);
+	return getImportSource(binding.def);
 };
 
 // A call through a `createSV()` factory imported from another module, read as
