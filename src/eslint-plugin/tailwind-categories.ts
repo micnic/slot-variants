@@ -176,11 +176,11 @@ const CORNERS = [
 ];
 
 // Tailwind's other hyphenated utility families, whose values aren't classified
-// per property: any two values of one family set the same property, so they're
-// grouped by dash count alone (`w-4`/`w-8`, `mt-2`/`mt-safe-bottom`). Any other
-// first segment names a project class (`btn-primary`, `card-body`), which says
-// nothing about the property it sets.
-const DASH_COUNT_PREFIXES: ReadonlySet<string> = new Set([
+// per property: every value of one family sets the same property, so any two
+// conflict (`w-4`/`w-8`, `mt-2`/`mt-safe-bottom`, `z-10`/`z-dropdown-menu`).
+// Any other first segment names a project class (`btn-primary`, `card-body`),
+// which says nothing about the property it sets.
+const SINGLE_PROPERTY_PREFIXES: ReadonlySet<string> = new Set([
 	'animate',
 	'appearance',
 	'aspect',
@@ -188,20 +188,17 @@ const DASH_COUNT_PREFIXES: ReadonlySet<string> = new Set([
 	'basis',
 	'blur',
 	'bottom',
-	'box',
 	'brightness',
 	'caption',
 	'clear',
 	'columns',
 	'contrast',
 	'delay',
-	'diagonal',
 	'duration',
 	'end',
 	'field',
 	'filter',
 	'float',
-	'flow',
 	'forced',
 	'grayscale',
 	'grow',
@@ -210,10 +207,8 @@ const DASH_COUNT_PREFIXES: ReadonlySet<string> = new Set([
 	'hyphens',
 	'indent',
 	'invert',
-	'isolation',
 	'leading',
 	'left',
-	'lining',
 	'm',
 	'mb',
 	'mbe',
@@ -225,10 +220,6 @@ const DASH_COUNT_PREFIXES: ReadonlySet<string> = new Set([
 	'mt',
 	'mx',
 	'my',
-	'no',
-	'normal',
-	'not',
-	'oldstyle',
 	'opacity',
 	'order',
 	'p',
@@ -239,7 +230,6 @@ const DASH_COUNT_PREFIXES: ReadonlySet<string> = new Set([
 	'pl',
 	'pointer',
 	'pr',
-	'proportional',
 	'ps',
 	'pt',
 	'px',
@@ -251,13 +241,8 @@ const DASH_COUNT_PREFIXES: ReadonlySet<string> = new Set([
 	'sepia',
 	'shrink',
 	'size',
-	'slashed',
-	'sr',
-	'stacked',
 	'start',
-	'subpixel',
 	'tab',
-	'tabular',
 	'top',
 	'tracking',
 	'underline',
@@ -266,6 +251,10 @@ const DASH_COUNT_PREFIXES: ReadonlySet<string> = new Set([
 	'z',
 	'zoom'
 ]);
+
+// The unclassified families whose values set one property per dash count:
+// `box-border` sets `box-sizing`, `box-decoration-slice` another property.
+const DASH_COUNT_PREFIXES: ReadonlySet<string> = new Set(['box']);
 
 // The CSS named colors, which Tailwind reads a bare arbitrary word as
 // (`text-[red]`), with the two color keywords.
@@ -1875,21 +1864,28 @@ const categorizeWithSpec = (
 // Whether a hyphenated token's first segment names a Tailwind utility family
 // at all — the families `categorize` knows how to group.
 const isTailwindFamily = (firstSegment: string): boolean =>
-	PREFIX_SPECS.has(firstSegment) || DASH_COUNT_PREFIXES.has(firstSegment);
+	PREFIX_SPECS.has(firstSegment) ||
+	SINGLE_PROPERTY_PREFIXES.has(firstSegment) ||
+	DASH_COUNT_PREFIXES.has(firstSegment);
 
-// The property category for a token's value (the segments after the first),
-// or the dash count as a string for a Tailwind family we don't classify.
+// The property category for a token's value (the segments after the first):
+// one for every value of a single-property family, and the dash count as a
+// string for a family whose dash count picks the property.
 const categorize = (
 	firstSegment: string,
 	value: ReadonlyArray<string>
 ): string => {
 	const spec = PREFIX_SPECS.get(firstSegment);
 
-	if (!spec) {
+	if (spec) {
+		return categorizeWithSpec(spec, value);
+	}
+
+	if (DASH_COUNT_PREFIXES.has(firstSegment)) {
 		return String(value.length);
 	}
 
-	return categorizeWithSpec(spec, value);
+	return 'value';
 };
 
 export const overlapNeighbors = (node: string): ReadonlyArray<string> => {
@@ -2251,9 +2247,18 @@ const computeConflictKey = (
 	}
 
 	// A project class (`btn-primary`, `card-body`) shares a prefix with its
-	// siblings, but nothing says they set the same property.
+	// siblings, but nothing says they set the same property. A display
+	// keyword of no family (`flow-root`) still sets `display`.
 	if (!isTailwindFamily(firstSegment)) {
-		return null;
+		if (wordOverlap === undefined) {
+			return null;
+		}
+
+		return {
+			key: `${variantPrefix}|${bare}`,
+			variantPrefix,
+			overlap: wordOverlap
+		};
 	}
 
 	// Tokens collide when they share a first segment and resolve to the same

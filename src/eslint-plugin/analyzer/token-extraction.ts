@@ -13,7 +13,8 @@ import { getKeyName } from './config-keys.ts';
 import {
 	resolveArray,
 	resolveContainer,
-	resolveStaticValue
+	resolveStaticValue,
+	unwrapExpression
 } from './const-bindings.ts';
 import {
 	CLASS_TOKEN,
@@ -230,23 +231,52 @@ const collectBranchLeaves = (node: Node, leaves: Node[]) => {
 	leaves.push(node);
 };
 
+// Whether a condition written as a literal always holds, or null when it's no
+// such literal: `true`, `false` or `null`.
+const getConstantTruthiness = (node: Node): boolean | null => {
+	if (node.type !== 'Literal') {
+		return null;
+	}
+
+	if (typeof node.value === 'boolean') {
+		return node.value;
+	}
+
+	if (node.raw === 'null') {
+		return false;
+	}
+
+	return null;
+};
+
 // `source` under the branch of `test` that renders, its truthy one unless
 // `truthy` is false. Keyed on the condition's source text so the same
 // condition spelled twice resolves to one matcher. Leading `!` flips the branch
 // instead of the key, so `cond && a` and `!cond && b` land on opposite values
-// of one key.
+// of one key; type-only wrappers are read through, so `cond!` is `cond`. A
+// literal condition adds no matcher: null for the branch it never renders.
 const withCondition = (
 	source: VariantMatchers,
 	test: Node,
 	sourceCode: SourceCode,
 	truthy = true
-): VariantMatchers => {
-	let condition = test;
+): VariantMatchers | null => {
+	let condition = unwrapExpression(test);
 	let holds = truthy;
 
 	while (condition.type === 'UnaryExpression' && condition.operator === '!') {
-		condition = condition.argument;
+		condition = unwrapExpression(condition.argument);
 		holds = !holds;
+	}
+
+	const constant = getConstantTruthiness(condition);
+
+	if (constant === holds) {
+		return source;
+	}
+
+	if (constant !== null) {
+		return null;
 	}
 
 	let branch = 'falsy';
@@ -256,6 +286,26 @@ const withCondition = (
 	}
 
 	return withMatcher(source, `cond:${sourceCode.getText(condition)}`, branch);
+};
+
+// Extracts the cn-style `node` under the branch of `test` it renders in, its
+// truthy one unless `truthy` is false; skipped when that branch never renders.
+const extractUnderCondition = (
+	node: Node,
+	context: TokenExtractionContext,
+	test: Node,
+	truthy = true
+) => {
+	const source = withCondition(
+		context.source,
+		test,
+		context.sourceCode,
+		truthy
+	);
+
+	if (source !== null) {
+		extractTokens(node, { ...context, source }, true);
+	}
 };
 
 // A clsx-style record key is itself a class string, appended verbatim when its
@@ -296,14 +346,15 @@ const extractRecordTokens = (
 			continue;
 		}
 
-		pushRecordKeyTokens(prop, {
-			...context,
-			source: withCondition(
-				context.source,
-				prop.value,
-				context.sourceCode
-			)
-		});
+		const source = withCondition(
+			context.source,
+			prop.value,
+			context.sourceCode
+		);
+
+		if (source !== null) {
+			pushRecordKeyTokens(prop, { ...context, source });
+		}
 	}
 };
 
@@ -318,22 +369,8 @@ const extractConditionalTokens = (
 		consequent.type !== 'ConditionalExpression' &&
 		alternate.type !== 'ConditionalExpression'
 	) {
-		extractTokens(
-			consequent,
-			{
-				...context,
-				source: withCondition(source, node.test, sourceCode)
-			},
-			true
-		);
-		extractTokens(
-			alternate,
-			{
-				...context,
-				source: withCondition(source, node.test, sourceCode, false)
-			},
-			true
-		);
+		extractUnderCondition(consequent, context, node.test);
+		extractUnderCondition(alternate, context, node.test, false);
 		return;
 	}
 
@@ -372,19 +409,20 @@ const extractCnStyleTokens = (
 	node: Node,
 	context: TokenExtractionContext
 ): boolean => {
-	const { source, sourceCode } = context;
+	// The right operand of `&&` renders when the left holds, which is recorded
+	// as a truthy-branch matcher so a complementary `!cond && …` elsewhere
+	// resolves as mutually exclusive. Of `||` and `??`, the left one renders
+	// when it holds and the right one otherwise (a nullish left being falsy).
+	if (node.type === 'LogicalExpression') {
+		if (node.operator !== '&&') {
+			extractUnderCondition(node.left, context, node.left);
+		}
 
-	// Only the right operand is a class contribution; the left is recorded as a
-	// truthy-branch matcher so a complementary `!cond && …` elsewhere resolves
-	// as mutually exclusive.
-	if (node.type === 'LogicalExpression' && node.operator === '&&') {
-		extractTokens(
+		extractUnderCondition(
 			node.right,
-			{
-				...context,
-				source: withCondition(source, node.left, sourceCode)
-			},
-			true
+			context,
+			node.left,
+			node.operator === '&&'
 		);
 
 		return true;

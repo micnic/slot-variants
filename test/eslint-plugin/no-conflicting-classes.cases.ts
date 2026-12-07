@@ -1216,7 +1216,23 @@ export const NO_CONFLICTING_NS_VALID = [
 	IMPORT + "sv({ base: '[--a:1] [--b:2]', variants: {} });",
 	// A bracketed token naming no property isn't an arbitrary property.
 	IMPORT + "sv({ base: '[a] [b]', variants: {} });",
-	IMPORT + "sv({ base: '[0:a] [0:b]', variants: {} });"
+	IMPORT + "sv({ base: '[0:a] [0:b]', variants: {} });",
+	// A branch a literal condition never takes renders nothing.
+	IMPORT_CN + "cn('p-1', { 'p-2': false });",
+	IMPORT_CN + "cn('p-1', false && 'p-2', null && 'p-3');",
+	IMPORT_CN + "cn('p-1', !true && 'p-2');",
+	IMPORT_CN + "cn('p-1', true ? 'm-1' : 'p-2');",
+	// The two sides of `||` and `??` never render together, and a side is
+	// exclusive with an `&&` on the same condition.
+	IMPORT_CN + "cn(c || 'p-2', c && 'p-4');",
+	IMPORT_CN + "cn(c ?? 'p-2', c && 'p-4');",
+	IMPORT_CN + "const k = 'p-4';\ncn(k || 'p-2');",
+	// Families whose other members are plugin or project classes.
+	IMPORT_CN + "cn('not-italic not-prose');",
+	IMPORT_CN + "cn('no-underline no-scrollbar');",
+	IMPORT_CN + "cn('normal-case normal-ws');",
+	// `box-border` sets box-sizing, `box-decoration-clone` another property.
+	IMPORT_CN + "cn('box-border box-decoration-clone');"
 ];
 
 export const NO_CONFLICTING_NS_INVALID = [
@@ -2937,5 +2953,43 @@ export const NO_CONFLICTING_NS_INVALID = [
 			IMPORT_CREATE_SV +
 			"const mySv = createSV({ base: 'p-2' });\nconst parent = mySv({ variants: {} });\nmySv({ extend: parent, variants: { size: { sm: 'p-4' } } });",
 		errors: [conflict('p-2, p-4')]
+	},
+	{
+		// A side of `||` or `??` renders when the left one doesn't.
+		code: IMPORT_CN + "cn(c || 'p-2', 'p-4');",
+		errors: repeat(conflictCn('p-2, p-4'), 2)
+	},
+	{
+		code: IMPORT_CN + "cn(k ?? 'p-2', 'p-4');",
+		errors: repeat(conflictCn('p-2, p-4'), 2)
+	},
+	{
+		code: IMPORT_CN + "cn(false || 'p-2', 'p-4');",
+		errors: repeat(conflictCn('p-2, p-4'), 2)
+	},
+	{
+		// A literal condition that holds renders its branch always; any other
+		// literal is read as a condition like a name.
+		code: IMPORT_CN + "cn('p-1', true && 'p-2', 1 && 'p-3');",
+		errors: repeat(conflictCn('p-1, p-2, p-3'), 3)
+	},
+	{
+		// Every value of a single-property family sets that property, however
+		// many dashes its theme name has.
+		code: IMPORT_CN + "cn('animate-spin animate-accordion-down');",
+		errors: repeat(conflictCn('animate-accordion-down, animate-spin'), 2)
+	},
+	{
+		code: IMPORT_CN + "cn('z-10 z-dropdown-menu');",
+		errors: repeat(conflictCn('z-10, z-dropdown-menu'), 2)
+	},
+	{
+		code: IMPORT_CN + "cn('box-border box-content');",
+		errors: repeat(conflictCn('box-border, box-content'), 2)
+	},
+	{
+		// A v3 longhand and its standalone spelling share an overlap node.
+		code: IMPORT_CN + "cn('grow flex-grow-0');",
+		errors: repeat(conflictCn('flex-grow-0, grow'), 2)
 	}
 ];

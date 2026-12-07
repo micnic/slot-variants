@@ -1,5 +1,13 @@
 import t from 'tap';
-import { dup, IMPORT, IMPORT_NS, rule, tester, tsTester } from './helpers.ts';
+import {
+	dup,
+	IMPORT,
+	IMPORT_CN,
+	IMPORT_NS,
+	rule,
+	tester,
+	tsTester
+} from './helpers.ts';
 import {
 	NO_CONFLICTING_DUP_INVALID,
 	NO_CONFLICTING_DUP_VALID,
@@ -94,6 +102,22 @@ t.test('no-conflicting-classes (wrapped and destructured callees)', (t) => {
 				`${IMPORT_NS}const { sv } = SV;\nsv${config}`,
 				`${IMPORT_NS}const { sv: build } = SV as any;\nbuild${config}`
 			].map((code) => ({ code, errors: [dup('w-1'), dup('w-1')] }))
+		});
+	}, 'rule tester passes');
+	t.end();
+});
+
+// A condition behind a type-only wrapper is the same condition, so its
+// branches stay exclusive with those of the bare one.
+t.test('no-conflicting-classes (type-wrapped conditions)', (t) => {
+	t.doesNotThrow(() => {
+		tsTester.run('no-conflicting-classes', rule, {
+			valid: [
+				"cn(c! && 'p-2', !c && 'p-4');",
+				"cn(c && 'p-2', !(c as boolean) && 'p-4');",
+				"cn(c ? 'p-2' : 'x', (c satisfies unknown) ? 'y' : 'p-4');"
+			].map((code) => IMPORT_CN + code),
+			invalid: []
 		});
 	}, 'rule tester passes');
 	t.end();

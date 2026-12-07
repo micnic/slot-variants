@@ -528,6 +528,13 @@ export const RESTYLE_VUE_VALID = [
 
 export const RESTYLE_INVALID = [
 	{
+		// Two spellings of one property, keyed apart but on one overlap node.
+		code:
+			IMPORT_SV_CN +
+			"const box = sv({ base: 'grow', variants: {} });\n<div className={cn(box(), 'flex-grow-0')} />;",
+		errors: [restyle('flex-grow-0', 'grow')]
+	},
+	{
 		// A Solid `createMemo` accessor's call reads like the result itself.
 		code:
 			IMPORT_SV_CN +
