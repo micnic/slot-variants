@@ -534,22 +534,18 @@ const applySitePreset = (
 const lacksProp = ({ omitted, picked }: PropsObject, prop: string): boolean =>
 	omitted.has(prop) || (picked !== null && !picked.has(prop));
 
-// The props every rest in `whole` leaves out, less those a picked object
-// holds.
+// The props every rest, `first` and each of `rest`, leaves out, less those a
+// picked object holds.
 const getWholeOmits = (
-	whole: readonly PropsObject[],
+	first: PropsObject,
+	rest: readonly PropsObject[],
 	picks: ReadonlySet<string>
 ): Set<string> => {
 	const omitted = new Set<string>();
 
-	for (const source of whole) {
-		for (const key of source.omitted) {
-			if (
-				!picks.has(key) &&
-				whole.every((other) => other.omitted.has(key))
-			) {
-				omitted.add(key);
-			}
+	for (const key of first.omitted) {
+		if (!picks.has(key) && rest.every((other) => other.omitted.has(key))) {
+			omitted.add(key);
 		}
 	}
 
@@ -1299,11 +1295,13 @@ export const createForwardingScan = (
 			}
 		}
 
-		if (whole.length === 0) {
+		const [first, ...rest] = whole;
+
+		if (first === undefined) {
 			return { omits: NO_PROPS, picks };
 		}
 
-		return { omits: getWholeOmits(whole, picks), picks: null };
+		return { omits: getWholeOmits(first, rest, picks), picks: null };
 	};
 
 	// The component prop a call's preset is read from, null when it reads
