@@ -421,6 +421,21 @@ const withFactoryBase = (
 };
 
 /**
+ * Leaves out the factory `base` when the config sets its own, which replaces
+ * it even when a parent's base slot takes the own `base` in.
+ */
+const getCallDefaults = (
+	defaults: RawConfig | undefined,
+	config: RawConfig
+): RawConfig | undefined => {
+	if (defaults === undefined || config.base === undefined) {
+		return defaults;
+	}
+
+	return { ...defaults, base: undefined };
+};
+
+/**
  * Resolves what a call compiles: its config over the factory defaults, with
  * the layers of the components it extends merged in first. Base args count as
  * the config's own `base`, so they follow the inherited base classes.
@@ -450,14 +465,15 @@ const resolveCall = (
 	const { requiredVariants, multiSlots } = defaults ?? {};
 	const ownWithDefaults = mergeConfig({ requiredVariants, multiSlots }, own);
 	const resolved = mergeLayers([...parentLayers, ownWithDefaults]);
-	const merged = mergeConfig(defaults, resolved);
+	const callDefaults = getCallDefaults(defaults, config);
+	const merged = mergeConfig(callDefaults, resolved);
 
 	// The factory defaults sit below the parents, filling only what no layer
 	// sets, so they are merged first.
 	return {
 		config: merged,
 		layers: [
-			getUnsetDefaults(defaults, resolved),
+			getUnsetDefaults(callDefaults, resolved),
 			...parentLayers,
 			toLayer(ownWithDefaults, merged)
 		]

@@ -177,6 +177,24 @@ t.test('createSV default base merges with base args when extending', (t) => {
 		'default base once for a component extending it'
 	);
 
+	const ownBased = factorySv({ extend: slotted, base: 'own', variants: {} });
+
+	t.equal(
+		ownBased(),
+		'card own',
+		'own base replaces the default base below an inherited base slot'
+	);
+	t.equal(
+		factorySv('btn', { extend: slotted, base: 'own', variants: {} })(),
+		'card btn own',
+		'own base and base args replace it below an inherited base slot'
+	);
+	t.equal(
+		sv({ extend: ownBased, variants: {} })(),
+		'card own',
+		'no default base for a component extending it'
+	);
+
 	t.end();
 });
 
