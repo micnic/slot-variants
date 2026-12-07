@@ -127,7 +127,7 @@ type VExpressionContainer = {
 	expression: Expression | null;
 };
 
-type VDirectiveKey = {
+export type VDirectiveKey = {
 	type: 'VDirectiveKey';
 	name: { name: string };
 	argument: VIdentifier | { type: 'VExpressionContainer' } | null;

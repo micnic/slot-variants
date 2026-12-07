@@ -42,6 +42,7 @@ import {
 	type SvelteAttributePart,
 	type SvelteStartTag,
 	type VAttribute,
+	type VDirectiveKey,
 	type VElement
 } from './markup.ts';
 import {
@@ -1789,8 +1790,28 @@ export const createForwardingScan = (
 		}
 	};
 
-	// A Vue directive passing props other than by attribute: `v-model:size`
-	// a state it reads back, `v-bind="object"` each prop of the object, and
+	// The prop a `v-model` passes, a state it reads back: `modelValue` when
+	// bare, the one it names, or any one for a dynamic name.
+	const setVueModelValue = (props: SiteValues, key: VDirectiveKey) => {
+		const { argument } = key;
+
+		if (argument === null) {
+			props.values.set('modelValue', null);
+
+			return;
+		}
+
+		if (argument.type === 'VIdentifier') {
+			props.values.set(camelize(argument.name), null);
+
+			return;
+		}
+
+		setSpreadValues(props, null);
+	};
+
+	// A Vue directive passing props other than by attribute: `v-model` a
+	// state it reads back, `v-bind="object"` each prop of the object, and
 	// `:[name]` a prop it can't name.
 	const setVueDirectiveValue = (props: SiteValues, attribute: VAttribute) => {
 		const { key } = attribute;
@@ -1801,9 +1822,7 @@ export const createForwardingScan = (
 		}
 
 		if (key.name.name === 'model') {
-			if (key.argument?.type === 'VIdentifier') {
-				props.values.set(camelize(key.argument.name), null);
-			}
+			setVueModelValue(props, key);
 
 			return;
 		}

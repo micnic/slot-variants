@@ -429,14 +429,16 @@ export const VUE_CROSS_FILE_INVALID = onPage('page.vue', [
 	},
 	{
 		// `v-bind` of an object literal passes its props; `v-model:icon-size`
-		// a state that can't be read, as does a dynamic argument; a bare
-		// `v-model` passes no variant.
-		code: `<script setup>import Sized from './ui/Sized.vue';</script>\n<template><Sized v-bind="{ iconSize: 'md' }" class="text-lg" /><Sized v-model:icon-size="s" class="text-xl" /><Sized :[k]="x" class="text-2xl" /><Sized v-model="m" class="text-3xl" /></template>`,
+		// a state that can't be read, as does a dynamic argument, of `v-bind`
+		// or `v-model`; a bare `v-model` passes `modelValue`, no other variant.
+		code: `<script setup>import Sized from './ui/Sized.vue';\nimport Toggle from './ui/Toggle.vue';</script>\n<template><Sized v-bind="{ iconSize: 'md' }" class="text-lg" /><Sized v-model:icon-size="s" class="text-xl" /><Sized :[k]="x" class="text-2xl" /><Sized v-model="m" class="text-3xl" /><Sized v-model:[k]="x" class="text-4xl" /><Toggle v-model="m" class="text-5xl" /></template>`,
 		errors: [
 			restyle('text-lg', 'text-base'),
 			restyle('text-xl', 'text-sm'),
 			restyle('text-2xl', 'text-sm'),
-			restyle('text-3xl', 'text-base')
+			restyle('text-3xl', 'text-base'),
+			restyle('text-4xl', 'text-sm'),
+			restyle('text-5xl', 'text-sm')
 		]
 	},
 	{

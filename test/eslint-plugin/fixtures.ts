@@ -281,6 +281,16 @@ writeFixture(
 	<template><b :class="sized({ iconSize: props.iconSize, class: props.class })">x</b></template>`
 );
 
+// A variant a bare `v-model` sets: Vue 3 binds it to `modelValue`.
+writeFixture(
+	'ui/Toggle.vue',
+	`<script setup>
+	${IMPORT}const toggle = sv({ base: 'p-2', variants: { modelValue: { on: 'text-sm', off: 'text-base' } }, defaultVariants: { modelValue: 'off' } });
+	const props = defineProps({ class: String, modelValue: String });
+	</script>
+	<template><b :class="toggle({ modelValue: props.modelValue, class: props.class })">x</b></template>`
+);
+
 // Vue templates reading a `defineProps()` prop by its bare name, with and
 // without a `withDefaults()` default; and names that are no prop: a `v-for`
 // binding, a script binding, and a global read in the script.
