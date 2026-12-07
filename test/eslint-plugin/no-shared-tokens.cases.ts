@@ -303,6 +303,27 @@ export const NO_SHARED_TOKENS_INVALID = [
 		errors: repeat(shared('p-2', 'size'), 2)
 	},
 	{
+		// A call's `requiredVariants` left `undefined` keeps the factory's.
+		code:
+			IMPORT_CREATE_SV +
+			"const strictSV = createSV({ requiredVariants: true });\nstrictSV({ variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: undefined });",
+		output:
+			IMPORT_CREATE_SV +
+			"const strictSV = createSV({ requiredVariants: true });\nstrictSV({ base: 'p-2', variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: undefined });",
+		errors: repeat(shared('p-2', 'size'), 2)
+	},
+	{
+		// A `base` left `undefined` is unset: the tokens fill it, or go into
+		// `slots.base` when there is one.
+		code:
+			IMPORT +
+			"sv({ base: undefined, variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });\nsv({ base: undefined, slots: { base: 'x' }, variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });",
+		output:
+			IMPORT +
+			"sv({ base: 'p-2', variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });\nsv({ base: undefined, slots: { base: 'x p-2' }, variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });",
+		errors: repeat(shared('p-2', 'size'), 4)
+	},
+	{
 		// A `defaultVariants` value read through a `const` still makes the
 		// variant exhaustive.
 		code:

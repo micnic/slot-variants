@@ -80,8 +80,12 @@ export type SharedTokensCall = {
 type BaseInsertion = { insertBefore: Node; text: string };
 
 // Where a slot's lifted tokens go: the `base`/`slots[slot]` literal it already
-// has, or the config object a `base` property has to be created in.
-type SharedTokensTarget = { node: Node } | { createBaseIn: ObjectExpression };
+// has, the `base` left `undefined` they replace, or the config object a `base`
+// property has to be created in.
+type SharedTokensTarget =
+	| { node: Node }
+	| { fillBase: Node }
+	| { createBaseIn: ObjectExpression };
 
 // Where a variant's shared tokens can be lifted to, and which nodes a fix may
 // rewrite at all: only those inside the config object, never a `const`
@@ -315,6 +319,14 @@ const planTargetRewrite = (
 	sharedTokens: ReadonlySet<string>,
 	quote: string
 ): SharedTokensFixPlan['target'] | null => {
+	if ('fillBase' in target) {
+		return {
+			node: target.fillBase,
+			nextText: [...sharedTokens].join(' '),
+			quote
+		};
+	}
+
 	if ('createBaseIn' in target) {
 		return planBaseCreation(
 			context,
@@ -489,7 +501,7 @@ const collectVariantCoverage = (
 	// Without one of its own, the config takes the factory's.
 	let requiresAll = inheritsRequiresAll;
 
-	if (requiredVariants) {
+	if (requiredVariants && !isUndefinedValue(requiredVariants)) {
 		requiresAll = isLiteralTrue(requiredVariants);
 	}
 
@@ -950,7 +962,10 @@ export const analyzeSharedTokens = (
 			return { node: slotNode };
 		}
 
-		if (baseNode) {
+		if (
+			baseNode &&
+			!isUndefinedValue(resolveStaticValue(baseNode, sourceCode))
+		) {
 			return { node: baseNode };
 		}
 
@@ -972,7 +987,11 @@ export const analyzeSharedTokens = (
 		}
 
 		// A config with no `base` yet: the tokens still belong there, so the
-		// property is created rather than the finding left unfixed.
+		// property is filled or created rather than the finding left unfixed.
+		if (baseNode) {
+			return { fillBase: baseNode };
+		}
+
 		return { createBaseIn: configNode };
 	};
 
