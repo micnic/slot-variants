@@ -1,4 +1,3 @@
-import { cn } from '../cn.ts';
 import {
 	applyPostProcess,
 	buildRaw,
@@ -173,7 +172,7 @@ export const createExplain =
 				base,
 				variants: slotVariants,
 				compounds,
-				class: cn(classBySlot[key]),
+				class: classBySlot[key] ?? '',
 				raw: slotRaw,
 				result: slotResult,
 				dropped: getDroppedClasses(slotRaw, slotResult)
