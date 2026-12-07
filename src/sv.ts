@@ -341,6 +341,10 @@ const createVariantFn = (config: CompiledConfig) => {
  */
 const assignDefinedValues = <T extends object>(target: T, source: T) => {
 	for (const key in source) {
+		if (!hasOwn(source, key)) {
+			continue;
+		}
+
 		const value = source[key];
 
 		if (value !== undefined) {
@@ -371,7 +375,7 @@ const getUnsetDefaults = <T extends object>(
 	const unset: Partial<T> = {};
 
 	for (const key in defaults) {
-		if (resolved[key] === undefined) {
+		if (hasOwn(defaults, key) && resolved[key] === undefined) {
 			unset[key] = defaults[key];
 		}
 	}

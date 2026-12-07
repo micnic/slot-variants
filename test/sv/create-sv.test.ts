@@ -351,6 +351,43 @@ t.test('createSV defaults reject options that shape a component', (t) => {
 	t.end();
 });
 
+t.test('createSV ignores options a per-call config inherits', (t) => {
+	const factorySv = createSV({ introspection: true });
+	const config = { base: 'btn', variants: { size: { sm: 'text-sm' } } };
+
+	Object.setPrototypeOf(config, {
+		postProcess: (className: string) => className.toUpperCase()
+	});
+
+	t.equal(
+		factorySv(config)({ size: 'sm' }),
+		'btn text-sm',
+		'inherited postProcess is skipped'
+	);
+
+	t.end();
+});
+
+t.test('createSV ignores defaults its options object inherits', (t) => {
+	const factorySv = createSV(
+		Object.create({
+			postProcess: (className: string) => className.toUpperCase()
+		})
+	);
+	const parent = sv({ base: 'card', variants: { size: { sm: 'text-sm' } } });
+	const child = factorySv({ extend: parent, variants: {} });
+	const grandchild = sv({ extend: child, variants: {} });
+
+	t.equal(child({ size: 'sm' }), 'card text-sm', 'inherited default skipped');
+	t.equal(
+		grandchild({ size: 'sm' }),
+		'card text-sm',
+		'nor passed down to an extending component'
+	);
+
+	t.end();
+});
+
 // --- createSV type tests ---
 
 const _factorySv = createSV({ introspection: true });
