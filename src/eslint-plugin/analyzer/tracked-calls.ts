@@ -125,12 +125,11 @@ const resolveDestructuredExportName = (
 // A callee bound to a `createSV(...)` call is a pre-configured `sv()`, so it
 // names `sv` and its call sites are analyzed exactly like `sv()` calls.
 // A callee bound back to its own call (`const f = f()`) isn't read through,
-// so it names nothing.
+// so it names nothing. `resolved` is the callee, read through all of those.
 const resolveExportName = (
 	match: MatchContext,
-	node: CallExpression
+	resolved: Node
 ): string | null => {
-	const resolved = match.ctx.resolve(node.callee);
 	const namespaceExport = resolveNamespaceExportName(match, resolved);
 
 	if (namespaceExport !== null) {
@@ -154,7 +153,8 @@ const resolveExportName = (
 
 	if (
 		resolved.type === 'CallExpression' &&
-		resolveExportName(match, resolved) === 'createSV'
+		resolveExportName(match, match.ctx.resolve(resolved.callee)) ===
+			'createSV'
 	) {
 		return 'sv';
 	}
@@ -184,15 +184,13 @@ const matchFactoryCall = (
 	return { config, args: [], isFactoryConfig: true, keepsLastArg: false };
 };
 
-// The import a call's callee names, through same-file `const` aliases and
-// type-only wrappers (`(customSV as F)(…)`). Null for anything else, including
-// a namespace import called as a whole or one of its members.
+// The import a call's callee names, `resolved` through same-file `const`
+// aliases and type-only wrappers (`(customSV as F)(…)`). Null for anything
+// else, including a namespace import called as a whole or one of its members.
 const findCalleeImport = (
 	{ ctx }: MatchContext,
-	node: CallExpression
+	resolved: Node
 ): ImportSource | null => {
-	const resolved = ctx.resolve(node.callee);
-
 	if (resolved.type !== 'Identifier') {
 		return null;
 	}
@@ -215,9 +213,10 @@ const findCalleeImport = (
 // class list alone isn't worth loading one for.
 const matchImportedFactoryCall = (
 	match: MatchContext,
-	node: CallExpression
+	node: CallExpression,
+	callee: Node
 ): CallMatch | null => {
-	const source = findCalleeImport(match, node);
+	const source = findCalleeImport(match, callee);
 
 	if (source === null) {
 		return null;
@@ -251,7 +250,8 @@ const matchTrackedCall = (
 	match: MatchContext,
 	node: CallExpression
 ): CallMatch | null => {
-	const exportName = resolveExportName(match, node);
+	const callee = match.ctx.resolve(node.callee);
+	const exportName = resolveExportName(match, callee);
 
 	if (exportName === 'sv') {
 		return matchSvCall(node, match.ctx.sourceCode);
@@ -270,7 +270,7 @@ const matchTrackedCall = (
 		return matchFactoryCall(match, node);
 	}
 
-	return matchImportedFactoryCall(match, node);
+	return matchImportedFactoryCall(match, node, callee);
 };
 
 // Every import of the file, read up front rather than as the traversal meets

@@ -251,7 +251,9 @@ export const visitForRedundantSpaces = (
 			return;
 		}
 
-		visitObjectForRedundantSpaces(context, node);
+		for (const value of getProperties(node).values()) {
+			visitForRedundantSpaces(context, value);
+		}
 	}
 };
 

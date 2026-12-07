@@ -389,6 +389,10 @@ export const getSvelteComponentName = (node: SvelteElement): string | null => {
 const capitalize = (word: string): string =>
 	word.charAt(0).toUpperCase() + word.slice(1);
 
+/** `icon-size` as `iconSize`, the way Vue reads a kebab-case name. */
+export const camelize = (name: string): string =>
+	name.replace(/-(\w)/g, (_match, letter: string) => letter.toUpperCase());
+
 /**
  * The binding a Vue template element refers to, or null for a host element.
  * A PascalCase tag names its import directly; a kebab-case one (`<my-button>`)
@@ -398,7 +402,7 @@ export const getVueComponentName = (node: VElement): string | null => {
 	const { rawName } = node;
 
 	if (rawName.includes('-')) {
-		return rawName.split('-').map(capitalize).join('');
+		return capitalize(camelize(rawName));
 	}
 
 	if (rawName === capitalize(rawName)) {

@@ -37,7 +37,6 @@ import {
 	EMPTY_SLOT_NAMES,
 	type Entry,
 	type VariantMatchers,
-	variantSource,
 	withMatcher
 } from './token-model.ts';
 
@@ -587,13 +586,20 @@ export const forEachStringRecordKey = (
 	}
 };
 
-// Skips spreads/holes silently; use forEachItemReportingSpread to flag them.
+// Visits each item of a list, skipping holes, and passing spreads to
+// `onSpread` when given, or else skipping them too.
 export const forEachStaticItem = (
 	items: ReadonlyArray<Expression | SpreadElement | null>,
-	visit: (item: Expression) => void
+	visit: (item: Expression) => void,
+	onSpread?: (spread: SpreadElement) => void
 ) => {
 	for (const item of items) {
-		if (!item || item.type === 'SpreadElement') {
+		if (!item) {
+			continue;
+		}
+
+		if (item.type === 'SpreadElement') {
+			onSpread?.(item);
 			continue;
 		}
 
@@ -661,12 +667,20 @@ const extractVariantTokens = (
 		const variantValue = resolveStaticValue(rawValue, sourceCode);
 
 		if (isBooleanShorthandVariant(variantValue)) {
-			extract(variantValue, 'base', variantSource(variantKey, 'true'));
+			extract(
+				variantValue,
+				'base',
+				withMatcher(EMPTY_MATCHERS, variantKey, 'true')
+			);
 			continue;
 		}
 
 		for (const [valueKey, valueNode] of getProperties(variantValue)) {
-			extract(valueNode, 'base', variantSource(variantKey, valueKey));
+			extract(
+				valueNode,
+				'base',
+				withMatcher(EMPTY_MATCHERS, variantKey, valueKey)
+			);
 		}
 	}
 };

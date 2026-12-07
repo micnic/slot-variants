@@ -378,15 +378,7 @@ export const resolveNames = (names: NameList, all: readonly string[]) => {
 export const getTargetSlots = (
 	groups: CompiledGroups,
 	targetKey: string
-): readonly string[] => {
-	const groupSlots = groups.get(targetKey);
-
-	if (groupSlots === undefined) {
-		return [targetKey];
-	}
-
-	return groupSlots;
-};
+): readonly string[] => groups.get(targetKey) ?? [targetKey];
 
 const expandSlotTargets = (
 	targets: readonly string[],

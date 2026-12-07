@@ -25,6 +25,7 @@ import {
 } from './const-bindings.ts';
 import { getProperties, getStrictProperties } from './properties.ts';
 import {
+	camelize,
 	CLASS_ATTRIBUTES,
 	getJsxAttributeName,
 	getJsxComponentName,
@@ -401,7 +402,7 @@ const emitCollected = (emit: PartsCallback, collect: PartsCallback) => {
 };
 
 // The sites of an element's class attributes, with the props `read` finds
-// it passes, read only for a component's element.
+// it passes, read only for a component's element, once one is asked for.
 const createSiteMaker = (
 	component: string | null,
 	read: (props: SiteValues) => void
@@ -410,16 +411,17 @@ const createSiteMaker = (
 		return () => null;
 	}
 
-	const props: SiteValues = { values: new Map(), open: false };
+	let props: SiteValues | null = null;
 
-	read(props);
+	return (prop, scope) => {
+		if (props === null) {
+			props = { values: new Map(), open: false };
+			read(props);
+		}
 
-	return (prop, scope) => ({ component, prop, scope, props });
+		return { component, prop, scope, props };
+	};
 };
-
-// `icon-size` as the `iconSize` prop Vue passes it as.
-const camelize = (name: string): string =>
-	name.replace(/-(\w)/g, (_match, letter: string) => letter.toUpperCase());
 
 // What an element passes a prop as: `undefined` when it doesn't, null when
 // that can't be read, as for any prop a spread may pass.
@@ -1639,15 +1641,20 @@ export const createForwardingScan = (
 	const visitCall = (node: CallExpression) => {
 		recordTemplateProps(node);
 		recordComponentCall(node);
+
+		// Read once the walk is done, as a binding may come later in the file
+		let isClassList = false;
+
 		pending.push({
 			site: null,
 			fallsThrough: false,
 			// A class list that is a `const`'s value is read in full wherever
 			// the `const` is used, so a prop forwarded into it is tracked there.
-			forwards: () =>
-				!(constValues.has(node) && isClassListCall(node, ctx)),
+			forwards: () => !(isClassList && constValues.has(node)),
 			run(emit) {
-				if (isClassListCall(node, ctx)) {
+				isClassList = isClassListCall(node, ctx);
+
+				if (isClassList) {
 					emitCollected(emit, (parts) => {
 						collectCallParts(node, ctx, parts);
 					});

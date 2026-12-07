@@ -31,7 +31,8 @@ import {
 	isDefinedValue,
 	isLiteralTrue,
 	isNullLiteral,
-	isUndefinedValue
+	isUndefinedValue,
+	namesParents
 } from './static-predicates.ts';
 import {
 	collectSlotKeyedProperties,
@@ -833,25 +834,6 @@ export const readVariantValue = (
 };
 
 /**
- * The call a callee names, itself or through its `const` binding and any
- * type-only wrapper — the `sv(config)` a variant function came from, or the
- * `createSV(...)` an `sv` alias did. Null for a callee that resolves to
- * anything but a call.
- */
-const resolveCalleeCall = (
-	callee: Node,
-	ctx: StyledContext
-): CallExpression | null => {
-	const resolved = ctx.resolve(callee);
-
-	if (resolved.type !== 'CallExpression') {
-		return null;
-	}
-
-	return resolved;
-};
-
-/**
  * The classes of the `base` a `createSV(defaults)` call's defaults set, null
  * when they set none.
  */
@@ -924,9 +906,10 @@ export const getCallFactory = (
 	call: CallExpression,
 	ctx: StyledContext
 ): ImportedFactory => {
-	const factory = resolveCalleeCall(call.callee, ctx);
+	// The `createSV(...)` an `sv` alias came from, through its `const` binding
+	const factory = ctx.resolve(call.callee);
 
-	if (factory === null) {
+	if (factory.type !== 'CallExpression') {
 		return ctx.matchCall(call)?.imported ?? NO_FACTORY;
 	}
 
@@ -1182,7 +1165,7 @@ export const getCallStyles = (
 	const properties = getConfigProperties(config, ctx.sourceCode);
 	const extend = properties.get('extend');
 
-	if (extend !== undefined && isDefinedValue(extend, ctx.sourceCode)) {
+	if (extend !== undefined && namesParents(extend, ctx.sourceCode)) {
 		return getExtendedStyles(call, config, extend, args, ctx, visiting);
 	}
 
@@ -1245,9 +1228,9 @@ const resolveVariantFnStyles = (
 	ctx: StyledContext,
 	visiting: Set<Node> = new Set()
 ): InternalStyles | null => {
-	const resolved = resolveCalleeCall(callee, ctx);
+	const resolved = ctx.resolve(callee);
 
-	if (resolved === null || visiting.has(resolved)) {
+	if (resolved.type !== 'CallExpression' || visiting.has(resolved)) {
 		return null;
 	}
 

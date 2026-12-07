@@ -897,7 +897,7 @@ t.test(
 			);
 
 		t.same(await lintPage(), [], 'the import leads nowhere');
-	t.same(await lintPage(), [], 'the import still leads nowhere');
+		t.same(await lintPage(), [], 'the import still leads nowhere');
 
 		writeFixture(
 			'appear/sv.js',

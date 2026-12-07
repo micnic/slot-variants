@@ -5,13 +5,16 @@ import { getKeyName } from './config-keys.ts';
 import { resolveArray, resolveStaticValue } from './const-bindings.ts';
 import { type EmptyFix, makeListFix } from './list-fix.ts';
 import { getStaticStringText } from './literals.ts';
-import { collectSpreadKeys, getProperties } from './properties.ts';
+import {
+	collectSpreadKeys,
+	getClassValue,
+	getProperties
+} from './properties.ts';
 import { isSideEffectFree } from './side-effects.ts';
 import { mayInheritKey } from './styled-values.ts';
 import {
 	COMPOUND_NON_MATCHER_KEYS,
 	forEachCnBranch,
-	forEachCompoundClass,
 	forEachStaticItem,
 	forEachStringRecordKey,
 	type NodeVisitor
@@ -240,33 +243,38 @@ const checkVariantsForEmpty = (
 // A compound matcher (any entry key other than `class`, `className`, `slots`
 // and `preset`) whose value is a literal empty array could never match, and a
 // `compoundSlots` entry whose `slots` is one targets no slot, so `sv()`
-// rejects either: the config throws when it's compiled.
-const checkCompoundEntriesForEmpty = (
+// rejects either: the config throws when it's compiled. An entry's class is
+// checked like a variant's, without the empty string allowance.
+const checkCompoundEntryForEmpty = (
 	context: Rule.RuleContext,
-	compoundEntries: ArrayExpression,
+	compound: ReadonlyMap<string, Node>,
 	key: string
 ) => {
-	forEachStaticItem(compoundEntries.elements, (element) => {
-		const entry = resolveStaticValue(element, context.sourceCode);
+	for (const [name, raw] of compound) {
+		const value = resolveStaticValue(raw, context.sourceCode);
 
-		for (const [name, raw] of getProperties(entry)) {
-			const value = resolveStaticValue(raw, context.sourceCode);
-
-			if (!isEmptyArrayLiteral(value)) {
-				continue;
-			}
-
-			if (name === 'slots' && key === 'compoundSlots') {
-				context.report({ node: raw, messageId: 'emptySlotTargets' });
-			} else if (!COMPOUND_NON_MATCHER_KEYS.has(name)) {
-				context.report({
-					node: raw,
-					messageId: 'emptyMatcher',
-					data: { key: name }
-				});
-			}
+		if (!isEmptyArrayLiteral(value)) {
+			continue;
 		}
-	});
+
+		if (name === 'slots' && key === 'compoundSlots') {
+			context.report({ node: raw, messageId: 'emptySlotTargets' });
+		} else if (!COMPOUND_NON_MATCHER_KEYS.has(name)) {
+			context.report({
+				node: raw,
+				messageId: 'emptyMatcher',
+				data: { key: name }
+			});
+		}
+	}
+
+	const rawClass = getClassValue(compound);
+
+	if (rawClass) {
+		visitRecordOrClass(context, rawClass, false, (slotClass) => {
+			visitForEmptyClasses(context, slotClass, false);
+		});
+	}
 };
 
 const checkCompoundsForEmpty = (
@@ -290,12 +298,10 @@ const checkCompoundsForEmpty = (
 		return;
 	}
 
-	checkCompoundEntriesForEmpty(context, value, key);
+	forEachStaticItem(value.elements, (element) => {
+		const entry = resolveStaticValue(element, context.sourceCode);
 
-	forEachCompoundClass(value, context.sourceCode, (rawClass) => {
-		visitRecordOrClass(context, rawClass, false, (slotClass) => {
-			visitForEmptyClasses(context, slotClass, false);
-		});
+		checkCompoundEntryForEmpty(context, getProperties(entry), key);
 	});
 };
 

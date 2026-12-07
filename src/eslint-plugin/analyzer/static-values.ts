@@ -20,7 +20,11 @@ import {
 	isStaticTernaryTemplate,
 	isUndefinedValue
 } from './static-predicates.ts';
-import { forEachCnBranch, type NodeVisitor } from './token-extraction.ts';
+import {
+	forEachCnBranch,
+	forEachStaticItem,
+	type NodeVisitor
+} from './token-extraction.ts';
 
 type StaticClassValueOptions = {
 	cnStyle: boolean;
@@ -35,25 +39,9 @@ const reportDynamic = (context: Rule.RuleContext, node: Node) => {
 	context.report({ node, messageId: 'dynamic' });
 };
 
-// Like forEachStaticItem, but spreads
-// are reported as dynamic rather than skipped.
-const forEachItemReportingSpread = (
-	context: Rule.RuleContext,
-	items: ReadonlyArray<Expression | SpreadElement | null>,
-	visit: (item: Expression) => void
-) => {
-	for (const item of items) {
-		if (!item) {
-			continue;
-		}
-
-		if (item.type === 'SpreadElement') {
-			reportDynamic(context, item);
-			continue;
-		}
-
-		visit(item);
-	}
+// Reports a spread in a list as dynamic, as it may hold anything.
+const reportSpread = (context: Rule.RuleContext) => (spread: SpreadElement) => {
+	reportDynamic(context, spread);
 };
 
 // The shapes only a cn-style position can hold: a placeholder `cn()` skips,
@@ -93,17 +81,21 @@ const checkArrayClassValue = (
 	node: ArrayExpression,
 	options: StaticClassValueOptions
 ) => {
-	forEachItemReportingSpread(context, node.elements, (element) => {
-		// A config class array is flat, read through `const` bindings too.
-		const resolved = resolveStaticValue(element, context.sourceCode);
+	forEachStaticItem(
+		node.elements,
+		(element) => {
+			// A config class array is flat, read through `const` bindings too.
+			const resolved = resolveStaticValue(element, context.sourceCode);
 
-		if (!options.cnStyle && resolved.type === 'ArrayExpression') {
-			reportDynamic(context, element);
-			return;
-		}
+			if (!options.cnStyle && resolved.type === 'ArrayExpression') {
+				reportDynamic(context, element);
+				return;
+			}
 
-		checkClassValueIsStatic(context, element, options);
-	});
+			checkClassValueIsStatic(context, element, options);
+		},
+		reportSpread(context)
+	);
 };
 
 const checkClassValueIsStatic = (
@@ -235,9 +227,13 @@ const forEachResolvedElement = (
 		return;
 	}
 
-	forEachItemReportingSpread(context, node.elements, (item) => {
-		visit(resolveStaticValue(item, context.sourceCode));
-	});
+	forEachStaticItem(
+		node.elements,
+		(item) => {
+			visit(resolveStaticValue(item, context.sourceCode));
+		},
+		reportSpread(context)
+	);
 };
 
 // A slot-keyed record holds one class value per slot; anything else is a plain
@@ -386,7 +382,11 @@ export const checkCnArguments = (
 	args: ReadonlyArray<Expression | SpreadElement>,
 	isStyled: (node: Node) => boolean
 ) => {
-	forEachItemReportingSpread(context, args, (arg) => {
-		checkClassValueIsStatic(context, arg, { cnStyle: true, isStyled });
-	});
+	forEachStaticItem(
+		args,
+		(arg) => {
+			checkClassValueIsStatic(context, arg, { cnStyle: true, isStyled });
+		},
+		reportSpread(context)
+	);
 };

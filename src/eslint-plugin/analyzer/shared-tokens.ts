@@ -26,7 +26,8 @@ import {
 	isDefinedValue,
 	isLiteralTrue,
 	isNullLiteral,
-	isUndefinedValue
+	isUndefinedValue,
+	namesParents
 } from './static-predicates.ts';
 import {
 	COMPOUND_NON_MATCHER_KEYS,
@@ -411,22 +412,6 @@ const getSharedTokensRemedy = (
 	return { fix };
 };
 
-// Whether every node a lift rewrites may be edited. A created `base` is
-// inserted into the config object itself, so only an existing target is
-// checked.
-const isPlanEditable = (
-	plan: SharedTokensFixPlan,
-	canEdit: (node: Node) => boolean
-): boolean => {
-	const { target } = plan;
-
-	if ('node' in target && !canEdit(target.node)) {
-		return false;
-	}
-
-	return plan.values.every((value) => canEdit(value.node));
-};
-
 // Plans a fix that lifts every shared token of one (variant, slot) pair out
 // of each variant value and into the slot's `base`/`slots[slot]` target in one
 // atomic rewrite — or returns null when the slot has no target to lift into,
@@ -455,7 +440,10 @@ const planSlotFix = (
 		scope.slotNames
 	);
 
-	if (values === null) {
+	if (
+		values === null ||
+		!values.every((value) => scope.canEdit(value.node))
+	) {
 		return null;
 	}
 
@@ -477,13 +465,7 @@ const planSlotFix = (
 		return null;
 	}
 
-	const plan = { target: targetPlan, values };
-
-	if (!isPlanEditable(plan, scope.canEdit)) {
-		return null;
-	}
-
-	return plan;
+	return { target: targetPlan, values };
 };
 
 // How each covered variant is covered. A variant that's both defaulted and
@@ -878,24 +860,6 @@ const checkCompoundsForSingleKey = (
 	});
 };
 
-// Whether an `extend` value may name a parent: set, and not an empty list.
-const namesParents = (
-	extend: Node | undefined,
-	sourceCode: SourceCode
-): boolean => {
-	if (extend === undefined) {
-		return false;
-	}
-
-	const resolved = resolveStaticValue(extend, sourceCode);
-
-	if (resolved.type === 'ArrayExpression') {
-		return resolved.elements.length > 0;
-	}
-
-	return !isUndefinedValue(resolved);
-};
-
 export const analyzeSharedTokens = (
 	context: Rule.RuleContext,
 	configNode: ObjectExpression,
@@ -963,7 +927,18 @@ export const analyzeSharedTokens = (
 		return isUndefinedValue(value) || isNullLiteral(value);
 	};
 
-	// A target is rewritten inside any type-only wrapper around it.
+	// A target is rewritten inside any type-only wrapper around it, and only
+	// where it may be edited.
+	const toTarget = (node: Node): SharedTokensTarget | null => {
+		const unwrapped = unwrapExpression(node);
+
+		if (!canEdit(unwrapped)) {
+			return null;
+		}
+
+		return { node: unwrapped };
+	};
+
 	const getTarget = (slot: string): SharedTokensTarget | null => {
 		if (slot !== 'base') {
 			const slotNode = slotProperties.get(slot);
@@ -974,13 +949,13 @@ export const analyzeSharedTokens = (
 				return null;
 			}
 
-			return { node: unwrapExpression(slotNode) };
+			return toTarget(slotNode);
 		}
 
 		// A `base` left `undefined` or `null` sets no classes, so it's filled
 		// below like a missing one.
 		if (baseNode && !isUnsetBase(baseNode)) {
-			return { node: unwrapExpression(baseNode) };
+			return toTarget(baseNode);
 		}
 
 		// Without a `base` field, the tokens join base classes written

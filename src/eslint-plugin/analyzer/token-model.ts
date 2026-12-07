@@ -30,9 +30,6 @@ export const EMPTY_MATCHERS: VariantMatchers = new Map();
 
 export const EMPTY_SLOT_NAMES: ReadonlySet<string> = new Set();
 
-export const variantSource = (key: string, value: string): VariantMatchers =>
-	new Map([[key, new Set([value])]]);
-
 // Accumulates onto an existing source so nested conditionals keep their outer
 // conditions.
 export const withMatcher = (
