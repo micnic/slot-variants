@@ -2,6 +2,7 @@ import type { Rule } from 'eslint';
 import type { CallExpression, ObjectExpression } from 'estree';
 import { type CallMatch, isLastArgument } from '../analyzer/call-matching.ts';
 import { docsUrl } from '../analyzer/config-keys.ts';
+import { isSharedConfig } from '../analyzer/const-bindings.ts';
 import {
 	analyzeSharedTokens,
 	type SharedTokensCall
@@ -13,18 +14,32 @@ import {
 } from '../analyzer/styled-values.ts';
 import { createTrackedCallListeners } from '../analyzer/call-listeners.ts';
 
+const SHARED_CONFIG_CALL: SharedTokensCall = {
+	canCreateBase: false,
+	leadingArg: null,
+	inheritsPostProcess: true,
+	inheritsRequiresAll: false
+};
+
 // A call through a `createSV()`-derived function takes the factory's `base`
 // unless it passes its own, so one is only created where the factory's
 // defaults are known to have none; any other default may hold a `postProcess`.
 // `sv()` itself, or a factory called without defaults, inherits nothing. Only
 // a config written as the call's own last argument shares its base with that
-// call's leading arguments; a hoisted one may be passed to other calls.
+// call's leading arguments; a hoisted one may be passed to other calls. A
+// config other calls read is fixed for all of them, so it's read as inheriting
+// what any factory may give: a `base`, a `postProcess`, but not a
+// `requiredVariants: true`, which only makes more variants exhaustive.
 const getSharedTokensCall = (
 	ctx: StyledContext,
 	node: CallExpression,
 	call: CallMatch,
 	config: ObjectExpression
 ): SharedTokensCall => {
+	if (isSharedConfig(ctx.sourceCode, config, node)) {
+		return SHARED_CONFIG_CALL;
+	}
+
 	const { defaultKeys, requiresAll } = getCallFactory(node, ctx);
 	let leadingArg: SharedTokensCall['leadingArg'] = null;
 

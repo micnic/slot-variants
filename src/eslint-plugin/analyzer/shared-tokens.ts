@@ -246,8 +246,9 @@ const planBaseCreation = (
 			sourceCode.getRange(config)[0] + 1,
 			sourceCode.getRange(firstProperty)[0]
 		);
-	// Only the whitespace after any comment there, so the comment isn't copied
-	const gap = leadingText.slice(leadingText.trimEnd().length);
+	// Only the whitespace after any comment there, so the comment isn't
+	// copied, and a space when there's none, as in `{variants: …}`
+	const gap = leadingText.slice(leadingText.trimEnd().length) || ' ';
 
 	return {
 		insertBefore: firstProperty,

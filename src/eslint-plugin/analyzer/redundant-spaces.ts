@@ -1,5 +1,6 @@
 import type { AST, Rule } from 'eslint';
 import type { Node, ObjectExpression, TemplateLiteral } from 'estree';
+import { getKeyName } from './config-keys.ts';
 import { resolveStaticValue } from './const-bindings.ts';
 import {
 	getInnerText,
@@ -38,11 +39,12 @@ const writesOnlyRawChars = (raw: string, text: string): boolean => {
 };
 
 // Highlights the whole literal: span-level reports would need to chase
-// raw-text/escape-sequence mismatches.
+// raw-text/escape-sequence mismatches. Not `fixable`, it is reported alone.
 const reportRedundantSpaces = (
 	context: Rule.RuleContext,
 	node: Node,
-	value: string
+	value: string,
+	fixable = true
 ) => {
 	const tokens = splitClassTokens(value);
 
@@ -57,6 +59,7 @@ const reportRedundantSpaces = (
 		messageId: 'redundant',
 		fix: (fixer) => {
 			if (
+				!fixable ||
 				rewrite === null ||
 				!writesOnlyRawChars(
 					getInnerText(context.sourceCode, node),
@@ -159,6 +162,31 @@ const visitTernaryTemplate = (
 	});
 };
 
+// How many keys of a cn-style record name each class text, their redundant
+// spaces left out: a key fixed to the name of another would merge the two,
+// and the later one's condition would replace its own.
+const countRecordClassKeys = (node: ObjectExpression): Map<string, number> => {
+	const counts = new Map<string, number>();
+
+	for (const prop of node.properties) {
+		if (prop.type !== 'Property') {
+			continue;
+		}
+
+		const name = getKeyName(prop);
+
+		if (name === null) {
+			continue;
+		}
+
+		const text = splitClassTokens(name).join(' ');
+
+		counts.set(text, (counts.get(text) ?? 0) + 1);
+	}
+
+	return counts;
+};
+
 // Visits each value of an object, read through `const` bindings; anything else
 // has no values to visit.
 const visitObjectForRedundantSpaces = (
@@ -210,8 +238,15 @@ export const visitForRedundantSpaces = (
 
 	if (node.type === 'ObjectExpression') {
 		if (cnStyle) {
+			const counts = countRecordClassKeys(node);
+
 			forEachStringRecordKey(node, (key, text) => {
-				reportRedundantSpaces(context, key, text);
+				reportRedundantSpaces(
+					context,
+					key,
+					text,
+					counts.get(splitClassTokens(text).join(' ')) === 1
+				);
 			});
 			return;
 		}

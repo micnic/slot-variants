@@ -1,6 +1,7 @@
 import type { Rule } from 'eslint';
 import { isLastArgument } from '../analyzer/call-matching.ts';
 import { docsUrl } from '../analyzer/config-keys.ts';
+import { isSharedConfig } from '../analyzer/const-bindings.ts';
 import {
 	checkConfigForEmptyClasses,
 	visitForEmptyClasses
@@ -28,7 +29,8 @@ import { createTrackedCallListeners } from '../analyzer/call-listeners.ts';
  *
  * An empty config value that overrides one a spread before it or the call's
  * `createSV()` defaults may set is left alone, as removing it would bring that
- * one back.
+ * one back. In a config other calls may read too, a wholly empty value is
+ * reported without a fix, as their factories may set it.
  */
 export const noEmptyClasses: Rule.RuleModule = {
 	meta: {
@@ -79,7 +81,8 @@ export const noEmptyClasses: Rule.RuleModule = {
 				checkConfigForEmptyClasses(
 					context,
 					call.config,
-					getCallFactory(node, ctx).defaultKeys
+					getCallFactory(node, ctx).defaultKeys,
+					isSharedConfig(context.sourceCode, call.config, node)
 				);
 			}
 		});

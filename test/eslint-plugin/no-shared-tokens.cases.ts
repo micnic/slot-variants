@@ -264,7 +264,11 @@ export const NO_SHARED_TOKENS_VALID = [
 	IMPORT_CREATE_SV +
 		"const plainSV = createSV({ cacheSize: 10 });\nplainSV({ variants: { size: { sm: 'p-2 a', md: 'p-2 b' } } });",
 	IMPORT_CREATE_SV +
-		"const bareSV = createSV();\nbareSV({ variants: { size: { sm: 'p-2 a', md: 'p-2 b' } } });"
+		"const bareSV = createSV();\nbareSV({ variants: { size: { sm: 'p-2 a', md: 'p-2 b' } } });",
+	// A config shared with a call through a factory requiring every variant
+	// counts only the variants it requires itself.
+	"import { createSV, sv } from 'slot-variants';\n" +
+		"const strictSV = createSV({ requiredVariants: true });\nconst config = { base: 'f', variants: { size: { sm: 'a x', lg: 'b x' } } };\nstrictSV(config);\nsv(config);"
 ];
 
 export const NO_SHARED_TOKENS_INVALID = [
@@ -626,6 +630,17 @@ export const NO_SHARED_TOKENS_INVALID = [
 		output:
 			IMPORT +
 			"sv({ // button styles\n  base: 'p-2',\n  variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });",
+		errors: repeat(shared('p-2', 'size'), 2)
+	},
+	{
+		// With no whitespace before the first property, the created `base`
+		// is followed by a single space.
+		code:
+			IMPORT +
+			"sv({variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });",
+		output:
+			IMPORT +
+			"sv({base: 'p-2', variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });",
 		errors: repeat(shared('p-2', 'size'), 2)
 	},
 	{
@@ -1431,5 +1446,14 @@ export const NO_SHARED_TOKENS_INVALID = [
 			"let dyn = 'lg';\nsv({ variants: { size: { sm: 'a', lg: 'b' } }, compoundVariants: [{ size: ['sm', dyn], class: 'z' }] });",
 		output: null,
 		errors: [singleKeyCompound('compoundVariants', 'size', "['sm', dyn]")]
+	},
+	{
+		// A config shared with a call through a factory with a `base` gets
+		// no created one, which would replace the factory's.
+		code:
+			"import { createSV, sv } from 'slot-variants';\n" +
+			"const customSV = createSV({ base: 'f' });\nconst config = { variants: { size: { sm: 'a x', lg: 'b x' } }, requiredVariants: ['size'] };\nsv(config);\ncustomSV(config);",
+		output: null,
+		errors: repeat(shared('x', 'size'), 2)
 	}
 ];

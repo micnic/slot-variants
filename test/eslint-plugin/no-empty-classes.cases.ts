@@ -1,5 +1,7 @@
 import { IMPORT, IMPORT_CN, IMPORT_CREATE_SV, IMPORT_NS } from './helpers.ts';
 
+const SV_AND_CREATE_SV = "import { createSV, sv } from 'slot-variants';\n";
+
 export const NO_EMPTY_CLASSES_VALID = [
 	// A `const` holding itself is left unread rather than walked forever.
 	IMPORT +
@@ -207,7 +209,11 @@ export const NO_EMPTY_CLASSES_VALID = [
 		"const mySv = createSV({ base: 'p-2', requiredVariants: true });\nmySv({ base: '', variants: { size: { sm: 'a' } }, requiredVariants: [] });",
 	// Factory defaults that can't be read may set any key.
 	IMPORT_CREATE_SV +
-		'const mySv = createSV(getDefaults());\nmySv({ base: [], variants: {} });'
+		'const mySv = createSV(getDefaults());\nmySv({ base: [], variants: {} });',
+	// A hoisted config read by a factory whose defaults set the key: the
+	// empty value clears that one there, so it's left alone.
+	IMPORT_CREATE_SV +
+		"const mySv = createSV({ base: 'p-4' });\nconst cfg = { base: '', variants: { size: { sm: 'a' } } };\nmySv(cfg);"
 ];
 
 export const NO_EMPTY_CLASSES_INVALID = [
@@ -980,6 +986,50 @@ export const NO_EMPTY_CLASSES_INVALID = [
 		output:
 			IMPORT_CREATE_SV +
 			'const mySv = createSV({ base: undefined });\nmySv({ variants: {} });',
+		errors: [{ messageId: 'emptyString' }]
+	},
+	{
+		// A config shared with a call through a factory setting the key is
+		// reported for the plain call, but not fixed: removing the empty
+		// value would bring back the factory's one.
+		code:
+			SV_AND_CREATE_SV +
+			"const mySv = createSV({ base: 'p-4' });\nconst cfg = { base: '', variants: { size: { sm: 'a' } } };\nsv(cfg);\nmySv(cfg);",
+		output: null,
+		errors: [{ messageId: 'emptyString' }]
+	},
+	{
+		// The same whichever call comes first.
+		code:
+			SV_AND_CREATE_SV +
+			"const mySv = createSV({ base: 'p-4' });\nconst cfg = { base: '', variants: { size: { sm: 'a' } } };\nmySv(cfg);\nsv(cfg);",
+		output: null,
+		errors: [{ messageId: 'emptyString' }]
+	},
+	{
+		// An exported config may be read by calls in other modules.
+		code:
+			IMPORT +
+			"export const cfg = { base: '', variants: { size: { sm: 'a' } } };\nsv(cfg);",
+		output: null,
+		errors: [{ messageId: 'emptyString' }]
+	},
+	{
+		// And one read through another const may be read through either.
+		code:
+			IMPORT +
+			"const cfg = { base: '', variants: { size: { sm: 'a' } } };\nconst alias = cfg;\nsv(alias);",
+		output: null,
+		errors: [{ messageId: 'emptyString' }]
+	},
+	{
+		// A config only this call reads is still fixed, whatever leads it.
+		code:
+			IMPORT +
+			"const other = 'b';\nconst cfg = { base: '', variants: { size: { sm: 'a' } } };\nsv(other, unbound, 'c', cfg);",
+		output:
+			IMPORT +
+			"const other = 'b';\nconst cfg = { variants: { size: { sm: 'a' } } };\nsv(other, unbound, 'c', cfg);",
 		errors: [{ messageId: 'emptyString' }]
 	}
 ];

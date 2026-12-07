@@ -378,5 +378,22 @@ export const NO_REDUNDANT_SPACES_INVALID = [
 		code: IMPORT_CN + "cn(isActive ? 'flex  a' : 'block  b');",
 		output: IMPORT_CN + "cn(isActive ? 'flex a' : 'block b');",
 		errors: 2
+	},
+	{
+		// A record key fixed to another key's name would merge the two, so
+		// that one keeps its spaces; the others are still fixed.
+		code:
+			IMPORT_CN +
+			"cn({ ' p-2': c, 'p-2': d, flex: e, 'm-1  m-2': f, ...rest });",
+		output:
+			IMPORT_CN +
+			"cn({ ' p-2': c, 'p-2': d, flex: e, 'm-1 m-2': f, ...rest });",
+		errors: 2
+	},
+	{
+		// The same for two keys that would both be fixed to one name.
+		code: IMPORT_CN + "cn({ ' p-2': c, 'p-2 ': d, [k]: e });",
+		output: null,
+		errors: 2
 	}
 ];

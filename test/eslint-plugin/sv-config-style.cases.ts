@@ -891,5 +891,24 @@ export const SV_CONFIG_STYLE_BASE_INVALID = [
 		output:
 			IMPORT_CREATE_SV +
 			"const mySv = createSV({ base: undefined });\nmySv({ base: 'flex', variants: {} });"
+	},
+	{
+		// A config shared with a call through a factory with a `base`: that
+		// one replaces the factory's but a slots.base joins it, so the base
+		// isn't moved.
+		code:
+			"import { createSV, sv } from 'slot-variants';\n" +
+			"const mySv = createSV({ base: 'p-4' });\nconst cfg = { base: 'flex', slots: { icon: 'x' } };\nsv(cfg);\nmySv(cfg);",
+		options: [{ baseStyle: 'slotsBase' }],
+		errors: [
+			{
+				messageId: 'wrongBaseStyle',
+				data: {
+					style: 'a "base" entry in "slots"',
+					found: 'a "base" field in the config'
+				}
+			}
+		],
+		output: null
 	}
 ];

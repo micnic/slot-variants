@@ -20,7 +20,7 @@ import {
 type EmptyConfigChecker = (
 	context: Rule.RuleContext,
 	value: Node,
-	remove: EmptyFix,
+	remove: EmptyFix | undefined,
 	key: string
 ) => void;
 
@@ -230,7 +230,7 @@ const visitVariantValueForEmpty = (
 const checkVariantsForEmpty = (
 	context: Rule.RuleContext,
 	rawValue: Node,
-	remove: EmptyFix
+	remove: EmptyFix | undefined
 ) => {
 	visitRecordForEmpty(context, rawValue, remove, (variantValue) => {
 		visitVariantValueForEmpty(context, variantValue);
@@ -272,7 +272,7 @@ const checkCompoundEntriesForEmpty = (
 const checkCompoundsForEmpty = (
 	context: Rule.RuleContext,
 	rawValue: Node,
-	remove: EmptyFix,
+	remove: EmptyFix | undefined,
 	key: string
 ) => {
 	const value = resolveArray(rawValue, context.sourceCode);
@@ -302,7 +302,7 @@ const checkCompoundsForEmpty = (
 const checkSlotsForEmpty = (
 	context: Rule.RuleContext,
 	rawValue: Node,
-	remove: EmptyFix
+	remove: EmptyFix | undefined
 ) => {
 	visitRecordForEmpty(context, rawValue, remove, (slotValue) => {
 		visitForEmptyClasses(context, slotValue, true);
@@ -399,15 +399,35 @@ const getKeptMarker = (
 	return null;
 };
 
+// Adds the keys a config spread sets to those of the spreads before it, or
+// null once some spread's keys can't all be read.
+const addSpreadKeys = (
+	context: Rule.RuleContext,
+	spreadKeys: Set<string> | null,
+	argument: Node
+): Set<string> | null => {
+	if (
+		spreadKeys === null ||
+		!collectSpreadKeys(argument, context.sourceCode, spreadKeys)
+	) {
+		return null;
+	}
+
+	return spreadKeys;
+};
+
 // A `createSV()` factory config may carry a spread or computed key (reported
 // as dynamic by no-dynamic-classes); those aren't class-bearing, so they're
 // skipped here. Each checker gets the value as written and resolves it, so an
 // empty value read through a `const` is reported in this config. `inherited`
-// holds the defaults of the call's `createSV()` factory.
+// holds the defaults of the call's `createSV()` factory. A config `shared`
+// with other calls, whose factories may set any key, keeps a wholly empty
+// value it reports, as removing it could bring back one of theirs.
 export const checkConfigForEmptyClasses = (
 	context: Rule.RuleContext,
 	config: ObjectExpression,
-	inherited: ReadonlySet<string> | null
+	inherited: ReadonlySet<string> | null,
+	shared: boolean
 ) => {
 	const keptMarker = getKeptMarker(context, config);
 
@@ -415,18 +435,7 @@ export const checkConfigForEmptyClasses = (
 
 	for (const prop of config.properties) {
 		if (prop.type !== 'Property') {
-			// Null once some spread's keys can't all be read.
-			if (
-				spreadKeys !== null &&
-				!collectSpreadKeys(
-					prop.argument,
-					context.sourceCode,
-					spreadKeys
-				)
-			) {
-				spreadKeys = null;
-			}
-
+			spreadKeys = addSpreadKeys(context, spreadKeys, prop.argument);
 			continue;
 		}
 
@@ -437,24 +446,26 @@ export const checkConfigForEmptyClasses = (
 		}
 
 		const checker = svEmptyConfigValueCheckers.get(key);
+		const whollyEmpty = isWhollyEmpty(context, prop.value);
 
 		if (
 			checker === undefined ||
 			key === keptMarker ||
 			// A key a spread before it or the call's `createSV()` defaults may
 			// also set: an empty value clears that one, so it has an effect.
-			(isWhollyEmpty(context, prop.value) &&
+			(whollyEmpty &&
 				(mayInheritKey(spreadKeys, key) ||
 					mayInheritKey(inherited, key)))
 		) {
 			continue;
 		}
 
-		checker(
-			context,
-			prop.value,
-			makeListFix(context, prop, config.properties),
-			key
-		);
+		let fix: EmptyFix | undefined;
+
+		if (!whollyEmpty || !shared) {
+			fix = makeListFix(context, prop, config.properties);
+		}
+
+		checker(context, prop.value, fix, key);
 	}
 };

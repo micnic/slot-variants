@@ -2,6 +2,7 @@ import type { AST, Scope, SourceCode } from 'eslint';
 import type {
 	ArrayExpression,
 	ArrowFunctionExpression,
+	CallExpression,
 	FunctionDeclaration,
 	FunctionExpression,
 	Identifier,
@@ -502,3 +503,47 @@ export const isWithinNode = (
 	container: Node
 ): boolean =>
 	isRangeWithin(sourceCode.getRange(node), sourceCode.getRange(container));
+
+// Whether `arg` names a `const` holding `config` that nothing else reads: only
+// `arg` reads it, and it isn't exported to other modules.
+const readsUnsharedConst = (
+	sourceCode: SourceCode,
+	arg: Node,
+	config: Node
+): boolean => {
+	const name = unwrapExpression(arg);
+
+	if (name.type !== 'Identifier') {
+		return false;
+	}
+
+	const binding = findInLookupScope(name, sourceCode, findSingleBinding);
+
+	if (binding === null || getConstDefInit(binding.def) !== config) {
+		return false;
+	}
+
+	const reads = binding.variable.references.filter((reference) =>
+		reference.isRead()
+	);
+
+	return (
+		reads.length === 1 &&
+		!sourceCode
+			.getAncestors(binding.def.node)
+			.some((node) => node.type === 'ExportNamedDeclaration')
+	);
+};
+
+/**
+ * Whether the config `call` reads may be read by other calls too: it isn't
+ * written in the call, nor in a `const` only the call reads. A fix there is
+ * applied for all of them, so it can't rest on what this call inherits.
+ */
+export const isSharedConfig = (
+	sourceCode: SourceCode,
+	config: Node,
+	call: CallExpression
+): boolean =>
+	!isWithinNode(sourceCode, config, call) &&
+	!call.arguments.some((arg) => readsUnsharedConst(sourceCode, arg, config));

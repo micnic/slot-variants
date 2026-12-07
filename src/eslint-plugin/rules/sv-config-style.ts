@@ -13,7 +13,11 @@ import {
 	docsUrl,
 	getKeyName
 } from '../analyzer/config-keys.ts';
-import { isWithinNode, resolveContainer } from '../analyzer/const-bindings.ts';
+import {
+	isSharedConfig,
+	isWithinNode,
+	resolveContainer
+} from '../analyzer/const-bindings.ts';
 import { removeFromList, removeSoleItem } from '../analyzer/list-fix.ts';
 import { getProperties, hasSpreadProperty } from '../analyzer/properties.ts';
 import { isSideEffectFree } from '../analyzer/side-effects.ts';
@@ -601,8 +605,10 @@ export const svConfigStyle: Rule.RuleModule = {
 				call.config,
 				call,
 				baseStyle,
-				// The call's `createSV()` factory may give it a `base`.
-				mayInheritKey(getCallFactory(node, ctx).defaultKeys, 'base')
+				// The call's `createSV()` factory may give it a `base`, and so
+				// may that of another call reading the same config.
+				isSharedConfig(context.sourceCode, call.config, node) ||
+					mayInheritKey(getCallFactory(node, ctx).defaultKeys, 'base')
 			);
 		});
 	}
