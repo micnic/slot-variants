@@ -20,6 +20,7 @@ import {
 	forEachOverrideTarget,
 	getSlotTokenMaps,
 	type Invocation,
+	resolveReactive,
 	resolveStyledClasses,
 	resolveTargetSlots,
 	type StyledClasses,
@@ -246,9 +247,11 @@ export const collectParts = (
 	}
 
 	const resolved = ctx.resolve(node);
+	// A class list hoisted into a `const`, or into a reactive wrapper
+	const hoisted = resolveReactive(node, ctx);
 
-	if (resolved.type === 'CallExpression' && isClassListCall(resolved, ctx)) {
-		collectHoistedParts(resolved, ctx, parts);
+	if (hoisted.type === 'CallExpression' && isClassListCall(hoisted, ctx)) {
+		collectHoistedParts(hoisted, ctx, parts);
 	}
 
 	const styled = resolveStyledClasses(node, ctx);

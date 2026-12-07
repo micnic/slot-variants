@@ -535,6 +535,14 @@ export const RESTYLE_INVALID = [
 		errors: [restyle('p-4', 'p-2'), restyle('px-8', 'px-4', 'head')]
 	},
 	{
+		// A class list a `createMemo` holds keeps its slot-variants parts
+		// beside the classes written next to it.
+		code:
+			IMPORT_SV_CN +
+			"import { createMemo } from 'solid-js';\nconst button = sv({ base: 'p-2', variants: {} });\nconst classes = createMemo(() => cn(button(), 'flex'));\n<div class={cn(classes(), 'p-4')} />;",
+		errors: [restyle('p-4', 'p-2')]
+	},
+	{
 		// A config extending parents that set no `base` takes the factory's.
 		code:
 			IMPORT +
@@ -1917,6 +1925,13 @@ export const RESTYLE_SVELTE_INVALID = [
 			restyle('m-2', 'm-1')
 		]
 	},
+	// A class list `$derived` holds keeps its slot-variants parts beside the
+	// classes written next to it.
+	{
+		code: `<script>import { sv, cn } from 'slot-variants';\nconst button = sv({ base: 'p-2', variants: {} });\nconst classes = $derived(cn(button(), 'flex'));</script>\n<div class={cn(classes, 'p-4')}>a</div>`,
+		filename: 'a.svelte',
+		errors: [restyle('p-4', 'p-2')]
+	},
 	// Svelte: literal runs around a substitution, and a `class` attribute that
 	// is a single substitution beside a static one.
 	{
@@ -1942,6 +1957,13 @@ export const RESTYLE_VUE_INVALID = [
 			restyle('p-4', 'p-2'),
 			restyle('m-2', 'm-1')
 		]
+	},
+	{
+		// A class list a `computed` holds keeps its slot-variants parts beside
+		// the classes written next to it.
+		code: `<script setup>import { computed } from 'vue';\nimport { sv, cn } from 'slot-variants';\nconst button = sv({ base: 'p-2', variants: {} });\nconst classes = computed(() => cn(button(), 'flex'));</script>\n<template><div :class="cn(classes, 'p-4')">a</div></template>`,
+		filename: 'a.vue',
+		errors: [restyle('p-4', 'p-2')]
 	},
 	{
 		// Vue merges the class a \`v-bind\` object passes with the element's.

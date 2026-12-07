@@ -1414,7 +1414,7 @@ const getReactiveSource = (node: Node, ctx: StyledContext): Node | null => {
  * Resolves `node` like `ctx.resolve`, first reading through the reactive
  * wrappers frameworks hold a result in. One that holds itself ends the walk.
  */
-const resolveReactive = (node: Node, ctx: StyledContext): Node => {
+export const resolveReactive = (node: Node, ctx: StyledContext): Node => {
 	const seen = new Set<Node>();
 	let current = node;
 	let source = getReactiveSource(current, ctx);
