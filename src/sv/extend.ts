@@ -47,7 +47,7 @@ type KeyTree = ConfigClassValue | number | boolean | KeyTreeRecord;
 type KeyTreeRecord = { readonly [key: string]: KeyTree };
 
 const { isArray } = Array;
-const { entries, fromEntries, keys } = Object;
+const { entries, fromEntries, hasOwn, keys } = Object;
 
 // Each config-based `sv()` result, mapped to the layers it was built from:
 // the own configs of its ancestors, in merge order, then its own.
@@ -412,7 +412,9 @@ const isSameRecord = (first: LayerRecord, second: LayerRecord): boolean => {
 
 	return (
 		firstKeys.length === keys(second).length &&
-		firstKeys.every((key) => isSameValue(first[key], getOwn(second, key)))
+		firstKeys.every(
+			(key) => hasOwn(second, key) && isSameValue(first[key], second[key])
+		)
 	);
 };
 

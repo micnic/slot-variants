@@ -429,6 +429,15 @@ t.test('parents with the same config count as one', (t) => {
 		'a different function is another config'
 	);
 
+	const unsetA = sv({ slots: { a: undefined } });
+	const unsetB = sv({ slots: { b: undefined } });
+
+	t.same(
+		sv({ extend: [unsetA, unsetB], slots: { base: 'z' } })(),
+		{ base: 'z', a: '', b: '' },
+		'records with other keys are other configs, though all are unset'
+	);
+
 	t.end();
 });
 
