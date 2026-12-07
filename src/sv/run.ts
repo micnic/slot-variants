@@ -830,16 +830,16 @@ export const buildRaw = (
 		}
 	});
 
+	const [first] = slots;
+
+	if (first !== undefined && slots.length === 1) {
+		return first.parts.join('').slice(1);
+	}
+
 	const raw: Record<string, string> = {};
 
 	for (const { key, parts } of slots) {
-		const classNames = parts.join('').slice(1);
-
-		if (slots.length === 1) {
-			return classNames;
-		}
-
-		raw[key] = classNames;
+		raw[key] = parts.join('').slice(1);
 	}
 
 	return raw;
