@@ -1,7 +1,7 @@
 import t from 'tap';
 import { Linter } from 'eslint';
 import plugin, { rules } from '../../src/eslint-plugin.ts';
-import { IMPORT, tester } from './helpers.ts';
+import { IMPORT, tester, tsTester } from './helpers.ts';
 import {
 	SV_CONFIG_STYLE_BASE_INVALID,
 	SV_CONFIG_STYLE_BASE_VALID,
@@ -28,6 +28,44 @@ t.test('sv-config-style (base style)', (t) => {
 		tester.run('sv-config-style', styleRule, {
 			valid: SV_CONFIG_STYLE_BASE_VALID,
 			invalid: SV_CONFIG_STYLE_BASE_INVALID
+		});
+	}, 'rule tester passes');
+	t.end();
+});
+
+// A type-only wrapper has the side effects of the value it wraps, no more.
+t.test('sv-config-style reads through type-only wrappers', (t) => {
+	t.doesNotThrow(() => {
+		tsTester.run('sv-config-style', rules['sv-config-style'], {
+			valid: [],
+			invalid: [
+				{
+					code:
+						IMPORT +
+						'sv({ variants: { size: {} } as const, presets: <P>p, defaultVariants: d! satisfies D, cacheSize: f<T>, base: g() });',
+					errors: [
+						{
+							messageId: 'wrongOrder',
+							data: { key: 'base', before: 'cacheSize' }
+						}
+					],
+					output:
+						IMPORT +
+						'sv({ base: g(), variants: { size: {} } as const, presets: <P>p, defaultVariants: d! satisfies D, cacheSize: f<T> });',
+					filename: 'test.ts'
+				},
+				{
+					code: IMPORT + 'sv({ variants: f() as V, base: g() });',
+					errors: [
+						{
+							messageId: 'wrongOrder',
+							data: { key: 'base', before: 'variants' }
+						}
+					],
+					output: null,
+					filename: 'test.ts'
+				}
+			]
 		});
 	}, 'rule tester passes');
 	t.end();

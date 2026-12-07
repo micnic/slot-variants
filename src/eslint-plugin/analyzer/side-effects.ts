@@ -4,6 +4,7 @@ import type {
 	Node,
 	ObjectExpression
 } from 'estree';
+import { isTransparentWrapper } from './const-bindings.ts';
 
 const isMemberReadFree = (node: MemberExpression): boolean =>
 	isSideEffectFree(node.object) &&
@@ -39,6 +40,11 @@ const isObjectFree = (node: ObjectExpression): boolean =>
 // update, `await`, `yield` or `new` may, so a fix must neither drop nor
 // reorder it.
 export const isSideEffectFree = (node: Node): boolean => {
+	// A type-only or optional-chain wrapper evaluates only what it wraps
+	if (isTransparentWrapper(node)) {
+		return isSideEffectFree(node.expression);
+	}
+
 	switch (node.type) {
 		case 'Identifier':
 		case 'Literal':
@@ -50,8 +56,6 @@ export const isSideEffectFree = (node: Node): boolean => {
 			return true;
 		case 'TemplateLiteral':
 			return node.expressions.every(isSideEffectFree);
-		case 'ChainExpression':
-			return isSideEffectFree(node.expression);
 		case 'MemberExpression':
 			return isMemberReadFree(node);
 		case 'UnaryExpression':
