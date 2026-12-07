@@ -879,6 +879,41 @@ t.test('no-restyle reads a module again when its imports change', async (t) => {
 	t.same(await lintPage(), [], 'the import is gone');
 });
 
+// So it is when a file its imports resolve to appears: one that led nowhere
+// finds it, and one a closer match now shadows leads there instead.
+t.test(
+	'no-restyle reads a module again when an import finds a file',
+	async (t) => {
+		writeFixture(
+			'appear/button.jsx',
+			`import { mk } from './sv';\n${BUTTON_BODY}`
+		);
+
+		const eslint = createJsxLinter({ 'slot-variants/no-restyle': 2 });
+		const lintPage = () =>
+			lintJsxPage(
+				eslint,
+				'import { Button } from \'./appear/button.jsx\';\n<Button className="p-4" />;'
+			);
+
+		t.same(await lintPage(), [], 'the import leads nowhere');
+	t.same(await lintPage(), [], 'the import still leads nowhere');
+
+		writeFixture(
+			'appear/sv.js',
+			`${IMPORT_CREATE_SV}export const mk = createSV();\n`
+		);
+		t.same(
+			await lintPage(),
+			['slot-variants/no-restyle'],
+			'the import found a factory'
+		);
+
+		writeFixture('appear/sv.ts', 'export const mk = notAFactory();\n');
+		t.same(await lintPage(), [], 'a closer match shadows the factory');
+	}
+);
+
 // A module is cached per set of aliases, so a rule resolving without the
 // `alias` option of another doesn't hand it a module read without them.
 t.test('no-restyle keeps a module read with its own aliases', async (t) => {

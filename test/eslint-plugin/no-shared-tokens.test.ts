@@ -47,9 +47,9 @@ t.test('no-shared-tokens removes a wrapped compound entry whole', (t) => {
 	t.end();
 });
 
-// A compound list wrapped in `as const` isn't the config property's value
-// itself, so emptying it leaves no property the fix knows how to remove.
-t.test('no-shared-tokens leaves a wrapped compound list unfixed', (t) => {
+// A compound list or value wrapped in `as const` or `satisfies` is read and
+// rewritten through the wrapper, as is the `base` or slot the tokens join.
+t.test('no-shared-tokens fixes through type-only wrappers', (t) => {
 	t.doesNotThrow(() => {
 		tsTester.run('no-shared-tokens', rules['no-shared-tokens'], {
 			valid: [],
@@ -59,8 +59,30 @@ t.test('no-shared-tokens leaves a wrapped compound list unfixed', (t) => {
 						IMPORT +
 						"sv({ variants: { size: { sm: 'p-1', lg: 'p-2' } }, compoundVariants: [{ size: 'sm', class: 'gap-2' }] as const });",
 					filename: 'test.ts',
-					output: null,
+					output:
+						IMPORT +
+						"sv({ variants: { size: { sm: 'p-1 gap-2', lg: 'p-2' } } });",
 					errors: [{ messageId: 'singleKeyCompound' }]
+				},
+				{
+					code:
+						IMPORT +
+						"sv({ base: 'flex' as const, variants: { size: { sm: 'a x' as const, lg: { base: 'b x' } satisfies T } }, requiredVariants: true });",
+					filename: 'test.ts',
+					output:
+						IMPORT +
+						"sv({ base: 'flex x' as const, variants: { size: { sm: 'a' as const, lg: { base: 'b' } satisfies T } }, requiredVariants: true });",
+					errors: [{ messageId: 'shared' }, { messageId: 'shared' }]
+				},
+				{
+					code:
+						IMPORT +
+						"sv('flex' as const, { slots: { icon: 'i' as const }, variants: { size: { sm: { icon: 'a x' }, lg: { icon: 'b x' } } }, requiredVariants: true });",
+					filename: 'test.ts',
+					output:
+						IMPORT +
+						"sv('flex' as const, { slots: { icon: 'i x' as const }, variants: { size: { sm: { icon: 'a' }, lg: { icon: 'b' } } }, requiredVariants: true });",
+					errors: [{ messageId: 'shared' }, { messageId: 'shared' }]
 				}
 			]
 		});

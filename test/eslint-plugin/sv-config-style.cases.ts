@@ -308,6 +308,29 @@ export const SV_CONFIG_STYLE_BASE_VALID = [
 
 export const SV_CONFIG_STYLE_BASE_INVALID = [
 	{
+		// The last of two `base` keys is the one in effect, but moving it would
+		// bring the first back, so neither is moved.
+		code: IMPORT + "sv({ base: 'a', base: 'flex', variants: {} });",
+		options: [{ baseStyle: 'separateArg' }],
+		errors: [
+			{
+				messageId: 'wrongBaseStyle',
+				data: {
+					style: 'a separate leading argument',
+					found: 'a "base" field in the config'
+				}
+			},
+			{
+				messageId: 'wrongBaseStyle',
+				data: {
+					style: 'a separate leading argument',
+					found: 'a "base" field in the config'
+				}
+			}
+		],
+		output: null
+	},
+	{
 		// A spread in `slots` may hold a `base` the moved one would override.
 		code: IMPORT + "sv({ base: 'y', slots: { ...s, icon: 'x' } });",
 		options: [{ baseStyle: 'slotsBase' }],

@@ -261,8 +261,10 @@ const touchesUnsafeSlots = (
 	);
 };
 
-// Adds the `base` property of `container`, if it has one, as a base source.
-const addBaseProperty = (
+// Adds each `base` property of `container` as a base source. A duplicated
+// key counts each time, as moving only the last one would bring an earlier
+// one back.
+const addBaseProperties = (
 	sources: BaseSource[],
 	style: PropertyBaseStyle,
 	container: ObjectExpression | null
@@ -274,8 +276,6 @@ const addBaseProperty = (
 	for (const node of container.properties) {
 		if (node.type === 'Property' && getKeyName(node) === 'base') {
 			sources.push({ style, node, value: node.value, container });
-
-			return;
 		}
 	}
 };
@@ -292,8 +292,8 @@ const detectBaseSources = (
 		sources.push({ style: 'separateArg', node: arg, value: arg });
 	}
 
-	addBaseProperty(sources, 'field', configNode);
-	addBaseProperty(sources, 'slotsBase', slotsObj);
+	addBaseProperties(sources, 'field', configNode);
+	addBaseProperties(sources, 'slotsBase', slotsObj);
 
 	return sources;
 };

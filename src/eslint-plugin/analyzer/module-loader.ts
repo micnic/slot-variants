@@ -59,13 +59,24 @@ type LinterConstructor = new (options: { cwd: string }) => Linter;
 // lint run is visible to the caller's control flow.
 type Collected = { analysis: ModuleAnalysis | null };
 
-// The files an analysis read on the way, each with when it last changed.
-type Dependencies = Map<string, number>;
+// An import an analysis resolved, and the file it led to then, if any.
+type ResolvedImport = {
+	specifier: string;
+	fromFile: string;
+	path: string | null;
+};
+
+// What an analysis read on the way: each file with when it last changed, and
+// each import, keyed by importer and specifier, with where it led.
+type Dependencies = {
+	files: Map<string, number>;
+	imports: Map<string, ResolvedImport>;
+};
 
 type CacheEntry = {
 	mtimeMs: number;
 	analysis: ModuleAnalysis | null;
-	dependencies: ReadonlyMap<string, number>;
+	dependencies: Dependencies;
 };
 
 // Scans a file for the components it forwards a class prop through, calling
@@ -259,6 +270,11 @@ const readAliasSetting = (settings: SettingsRecord): Record<string, string> => {
 	return aliases;
 };
 
+const createDependencies = (): Dependencies => ({
+	files: new Map(),
+	imports: new Map()
+});
+
 /**
  * What following a file's imports needs: the importer's context in a nested
  * run analyzing an imported module, or else the rule's own, with `alias` (a
@@ -285,7 +301,7 @@ export const getModuleContext = (
 			aliasKey: JSON.stringify([...aliases]),
 			cwd: context.cwd,
 			languageOptions: context.languageOptions,
-			dependencies: new Map(),
+			dependencies: createDependencies(),
 			isMarkup: !isScriptPath(context.filename)
 		};
 	});
@@ -620,10 +636,23 @@ const storeModule = (key: string, entry: CacheEntry) => {
 	moduleCache.set(key, entry);
 };
 
-// Whether every file an analysis read on the way is still as it was then.
-const hasFreshDependencies = ({ dependencies }: CacheEntry): boolean => {
-	for (const [path, mtimeMs] of dependencies) {
+// Whether every file an analysis read on the way is still as it was then, and
+// every import it resolved still leads where it did: an import that led
+// nowhere may find a file since added, or one a closer match now shadows.
+const hasFreshDependencies = (
+	{ dependencies }: CacheEntry,
+	aliases: AliasMap
+): boolean => {
+	for (const [path, mtimeMs] of dependencies.files) {
 		if (statFile(path)?.mtimeMs !== mtimeMs) {
+			return false;
+		}
+	}
+
+	for (const { specifier, fromFile, path } of dependencies.imports.values()) {
+		const file = resolveModulePath(specifier, fromFile, aliases);
+
+		if ((file?.path ?? null) !== path) {
 			return false;
 		}
 	}
@@ -655,7 +684,11 @@ const loadModule = (
 	const key = getCacheKey(path, moduleContext);
 	const cached = moduleCache.get(key);
 
-	if (cached && cached.mtimeMs === mtimeMs && hasFreshDependencies(cached)) {
+	if (
+		cached &&
+		cached.mtimeMs === mtimeMs &&
+		hasFreshDependencies(cached, moduleContext.aliases)
+	) {
 		return cached;
 	}
 
@@ -666,7 +699,7 @@ const loadModule = (
 	}
 
 	const outerDependencies = loadingDependencies;
-	const dependencies: Dependencies = new Map();
+	const dependencies = createDependencies();
 	let analysis: ModuleAnalysis | null;
 
 	loadingModules.add(path);
@@ -689,6 +722,10 @@ const loadModule = (
 	return entry;
 };
 
+// The dependencies of the analysis under way, or else of the linted file.
+const getDependencies = (moduleContext: ModuleContext): Dependencies =>
+	loadingDependencies ?? moduleContext.dependencies;
+
 // Records `file`, and what its own analysis read, as read by the analysis
 // under way, or else by the linted file.
 const addDependencies = (
@@ -696,16 +733,20 @@ const addDependencies = (
 	entry: CacheEntry | null,
 	moduleContext: ModuleContext
 ) => {
-	const dependencies = loadingDependencies ?? moduleContext.dependencies;
+	const { files, imports } = getDependencies(moduleContext);
 
-	dependencies.set(file.path, file.mtimeMs);
+	files.set(file.path, file.mtimeMs);
 
 	if (entry === null) {
 		return;
 	}
 
-	for (const [path, mtimeMs] of entry.dependencies) {
-		dependencies.set(path, mtimeMs);
+	for (const [path, mtimeMs] of entry.dependencies.files) {
+		files.set(path, mtimeMs);
+	}
+
+	for (const [key, resolved] of entry.dependencies.imports) {
+		imports.set(key, resolved);
 	}
 };
 
@@ -776,6 +817,12 @@ const resolveImport = <T>(
 	}
 
 	const file = resolveModulePath(specifier, fromFile, moduleContext.aliases);
+
+	getDependencies(moduleContext).imports.set(`${fromFile}\0${specifier}`, {
+		specifier,
+		fromFile,
+		path: file?.path ?? null
+	});
 
 	if (file === null) {
 		return null;

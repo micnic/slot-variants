@@ -4,7 +4,8 @@ import {
 	isWithinNode,
 	resolveArray,
 	resolveContainer,
-	resolveStaticValue
+	resolveStaticValue,
+	unwrapExpression
 } from './const-bindings.ts';
 import { countListItems, type EmptyFix, makeListFix } from './list-fix.ts';
 import {
@@ -24,6 +25,7 @@ import {
 import {
 	isDefinedValue,
 	isLiteralTrue,
+	isNullLiteral,
 	isUndefinedValue
 } from './static-predicates.ts';
 import {
@@ -57,7 +59,7 @@ type SharedEntries = Map<string, Map<string, Entry[][]>>;
 type VariantCoverage = 'required' | 'default';
 
 // How a compound entry would be removed, worked out only once a fix needs it.
-type GetEntryRemoval = () => EmptyFix | undefined;
+type GetEntryRemoval = () => EmptyFix;
 
 /** Where else a call's base classes are, besides its config's `base` field. */
 export type SharedTokensCall = {
@@ -204,18 +206,25 @@ const getRawSlotValueNode = (
 	slot: string,
 	slotNames: ReadonlySet<string>
 ): Node | null => {
-	const slotKeyed = collectSlotKeyedProperties(valueNode, slotNames);
+	const value = unwrapExpression(valueNode);
+	const slotKeyed = collectSlotKeyedProperties(value, slotNames);
 
 	if (slotKeyed) {
-		/* c8 ignore next -- `slot` is in every value's record; `.get` hits */
-		return slotKeyed.get(slot) ?? null;
+		const slotNode = slotKeyed.get(slot);
+
+		/* c8 ignore next 3 -- `slot` is in every value's record */
+		if (slotNode === undefined) {
+			return null;
+		}
+
+		return unwrapExpression(slotNode);
 	}
 
 	if (slot !== 'base') {
 		return null;
 	}
 
-	return valueNode;
+	return value;
 };
 
 // The text of a `base` property to create, laid out like the config's existing
@@ -686,10 +695,6 @@ const planSingleKeyCompoundFix = (
 
 	const removeEntry = getRemoval();
 
-	if (removeEntry === undefined) {
-		return undefined;
-	}
-
 	// Raw tokens, like the other shared-tokens fixers: the rewrite diffs and
 	// re-emits source text, never cooked values.
 	const clsTokens = getRawLiteralTokens(context.sourceCode, matcher.cls);
@@ -817,25 +822,27 @@ const checkCompoundEntryForSingleKey = (
 
 // How a compound entry is removed once its class has moved: the entry alone
 // while others remain, else the whole config property, since the empty list
-// left behind would only be reported by no-empty-classes. Undefined when the
-// list isn't written in the config itself, so there's no property to remove.
+// left behind would only be reported by no-empty-classes. Only asked for an
+// entry written in the config, whose list is then a property's value.
 const getEntryRemoval = (
 	context: Rule.RuleContext,
 	configNode: ObjectExpression,
 	compounds: ArrayExpression,
 	element: Node
-): EmptyFix | undefined => {
+): EmptyFix => {
 	if (countListItems(compounds.elements) > 1) {
 		return makeListFix(context, element, compounds.elements);
 	}
 
 	const property = configNode.properties.find(
 		(prop): prop is Property =>
-			prop.type === 'Property' && prop.value === compounds
+			prop.type === 'Property' &&
+			unwrapExpression(prop.value) === compounds
 	);
 
+	/* c8 ignore next 3 -- an editable entry's list is a property's value */
 	if (property === undefined) {
-		return undefined;
+		return () => null;
 	}
 
 	return makeListFix(context, property, configNode.properties);
@@ -950,6 +957,13 @@ export const analyzeSharedTokens = (
 	const canLiftInto = (node: Node) =>
 		canEdit(node) && getRawLiteralTokens(sourceCode, node) !== null;
 
+	const isUnsetBase = (node: Node) => {
+		const value = resolveStaticValue(node, sourceCode);
+
+		return isUndefinedValue(value) || isNullLiteral(value);
+	};
+
+	// A target is rewritten inside any type-only wrapper around it.
 	const getTarget = (slot: string): SharedTokensTarget | null => {
 		if (slot !== 'base') {
 			const slotNode = slotProperties.get(slot);
@@ -960,26 +974,25 @@ export const analyzeSharedTokens = (
 				return null;
 			}
 
-			return { node: slotNode };
+			return { node: unwrapExpression(slotNode) };
 		}
 
-		if (
-			baseNode &&
-			!isUndefinedValue(resolveStaticValue(baseNode, sourceCode))
-		) {
-			return { node: baseNode };
+		// A `base` left `undefined` or `null` sets no classes, so it's filled
+		// below like a missing one.
+		if (baseNode && !isUnsetBase(baseNode)) {
+			return { node: unwrapExpression(baseNode) };
 		}
 
 		// Without a `base` field, the tokens join base classes written
 		// elsewhere, so the call keeps a single style for them
 		const slotsBase = slotProperties.get('base');
 
-		if (slotsBase && canLiftInto(slotsBase)) {
-			return { node: slotsBase };
+		if (slotsBase && canLiftInto(unwrapExpression(slotsBase))) {
+			return { node: unwrapExpression(slotsBase) };
 		}
 
-		if (leadingArg && canLiftInto(leadingArg)) {
-			return { node: leadingArg };
+		if (leadingArg && canLiftInto(unwrapExpression(leadingArg))) {
+			return { node: unwrapExpression(leadingArg) };
 		}
 
 		// Created inside the config, so not checked by `canEdit` later.
