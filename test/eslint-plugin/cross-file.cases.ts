@@ -392,6 +392,12 @@ export const VUE_CROSS_FILE_INVALID = onPage('page.vue', [
 		errors: [restyle('m-2', 'm-1')]
 	},
 	{
+		// The attributes leave out the props the component declares, so a
+		// variant they're spread into takes its default.
+		code: `<script setup>import AttrsSized from './ui/AttrsSized.vue';\nimport UseAttrsSized from './ui/UseAttrsSized.vue';</script>\n<template><AttrsSized size="sm" class="m-4 p-4" /><UseAttrsSized size="sm" class="m-5 p-5" /></template>`,
+		errors: [restyle('m-4', 'm-2'), restyle('m-5', 'm-2')]
+	},
+	{
 		// A `Boolean` prop the element leaves out is `false`; any other prop
 		// without a default is unset, so neither of its values applies.
 		code: `<script setup>import Flat from './ui/Flat.vue';\nimport FlatTyped from './ui/FlatTyped.vue';\nimport FlatListed from './ui/FlatListed.vue';\nimport FlatString from './ui/FlatString.vue';\nimport FlatStrings from './ui/FlatStrings.vue';\nimport FlatUntyped from './ui/FlatUntyped.vue';</script>\n<template><Flat class="shadow-lg" /><FlatTyped class="shadow-md" /><FlatListed class="shadow-sm" /><FlatString class="shadow-xl" /><FlatStrings class="shadow-xs" /><FlatUntyped class="shadow-inner" /><Flat flat class="shadow-2xl" /></template>`,

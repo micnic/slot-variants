@@ -264,6 +264,18 @@ t.test('no-restyle reads type-based Vue Boolean props', (t) => {
 		`const base = defineProps<{ class?: string; flat?: boolean }>();
 		const props = withDefaults(base, {});`
 	);
+	component(
+		'True',
+		'const props = defineProps<{ class?: string; flat?: true }>();'
+	);
+	component(
+		'False',
+		'const props = defineProps<{ class?: string; flat?: false | undefined }>();'
+	);
+	component(
+		'Numbered',
+		'const props = defineProps<{ class?: string; flat?: 1 }>();'
+	);
 
 	const names = [
 		'Inline',
@@ -279,7 +291,10 @@ t.test('no-restyle reads type-based Vue Boolean props', (t) => {
 		'Merged',
 		'Cyclic',
 		'Bare',
-		'Wrapped'
+		'Wrapped',
+		'True',
+		'False',
+		'Numbered'
 	];
 	const linter = new Linter({ cwd: fixtureDir });
 	const imports = names
@@ -312,9 +327,11 @@ t.test('no-restyle reads type-based Vue Boolean props', (t) => {
 			'Class "shadow-lg" conflicts with "shadow" applied to the "base" slot.',
 			'Class "shadow-lg" conflicts with "shadow" applied to the "base" slot.',
 			'Class "shadow-lg" conflicts with "shadow" applied to the "base" slot.',
+			'Class "shadow-lg" conflicts with "shadow" applied to the "base" slot.',
+			'Class "shadow-lg" conflicts with "shadow" applied to the "base" slot.',
 			'Class "shadow-lg" conflicts with "shadow" applied to the "base" slot.'
 		],
-		'An inline type, an interface with those it extends or merges with, an alias and an intersection cast flat; the rest leave it unset'
+		'An inline type, an interface with those it extends or merges with, an alias, an intersection and a `true` or `false` type cast flat; the rest leave it unset'
 	);
 	t.end();
 });

@@ -460,6 +460,27 @@ writeFixture(
 	<template><span :class="[tag(), attrs.class]">x</span></template>`
 );
 
+// Attributes spread into a call, which leave out the props the component
+// declares: the element's `size` never reaches it.
+writeFixture(
+	'ui/AttrsSized.vue',
+	`<script setup>
+	${IMPORT}const sized = sv({ base: 'flex', variants: { size: { sm: 'p-2', lg: 'm-2' } }, defaultVariants: { size: 'lg' } });
+	defineProps({ size: String });
+	</script>
+	<template><span :class="sized($attrs)">x</span></template>`
+);
+
+writeFixture(
+	'ui/UseAttrsSized.vue',
+	`<script setup>
+	${IMPORT}const sized = sv({ base: 'flex', variants: { size: { sm: 'p-2', lg: 'm-2' } }, defaultVariants: { size: 'lg' } });
+	const attrs = useAttrs();
+	defineProps(['size']);
+	</script>
+	<template><span :class="sized({ ...attrs })">x</span></template>`
+);
+
 // `$attrs` read in a template, and names that only look like it: a script
 // binding, and one the template binds itself.
 writeFixture(

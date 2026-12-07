@@ -470,11 +470,26 @@ function Whole(props) {
 	// A property read that isn't a plain name.
 	IMPORT_SV_CN +
 		RESTYLE_BUTTON +
-		'class A { #s; m(o) { return cn(button(), o.#s); } }'
+		'class A { #s; m(o) { return cn(button(), o.#s); } }',
+	// A class a later spread replaces never renders.
+	IMPORT_SV_CN +
+		"const button = sv({ base: 'p-2', variants: {} });\nfunction Plain({ className }) { return <button className={button({ class: className })} />; }\n<Plain {...{ className: 'p-4' }} {...{ className: 'x' }} />;\n<Plain className=\"p-4\" {...{ className: 'x' }} />;",
+	// A call handed the props that isn't a view of them may compute anything.
+	IMPORT +
+		"const button = sv({ base: 'p-2', variants: {} });\nfunction Btn(props) { const t = useTheme({ size: 'sm' }, props); return <button className={button({ class: t.className })} />; }\n<Btn className=\"p-4\" />;",
+	// One condition written twice is one branch: its sides never render
+	// together, nor `c && …` with `!c && …`, nor the two sides of `c || …`.
+	IMPORT_SV_CN +
+		"const card = sv({ base: 'p-4', variants: {} });\n<div className={cn(c ? card() : null, c ? null : 'p-2')} />;\n<div className={cn(c && card(), !c && 'p-2')} />;\n<div className={cn(c || card(), c && 'p-2')} />;",
+	// A component is passed `classList` as a prop, and one without a value
+	// adds no class.
+	IMPORT +
+		"const card = sv({ base: 'p-4', variants: {} });\n<Box class={card()} classList={{ 'p-2': on }} />;\n<div class={card()} classList />;",
+	// A written `class` wins over any a spread passes.
+	IMPORT +
+		"const button = sv({ base: 'p-2', variants: {} });\nfunction Btn({ className, ...rest }) { return <button className={button({ ...rest, class: 'flex' })} />; }\n<Btn class=\"p-4\" />;"
 ];
 
-// Svelte: a class attribute with no slot-variants substitution, and a
-// directive rather than a plain attribute.
 export const RESTYLE_SVELTE_VALID = [
 	// A `$derived` holding itself is left unread rather than followed forever,
 	// and a `$derived` without a value or `$derived.by` without a function
@@ -497,11 +512,19 @@ export const RESTYLE_SVELTE_VALID = [
 	{
 		code: `<script>import * as UI from './ui/Button.svelte';</script>\n<UI.Button class="p-4" /><svelte:element this="div" class="p-4" />`,
 		filename: 'a.svelte'
+	},
+	{
+		code: `<script>import { sv } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst c = card();</script>\n<div class="{c} p-4" {...{ class: 'x' }}>y</div>`,
+		filename: 'a.svelte'
+	},
+	// A `class:` directive under the other side of a condition the class
+	// attribute's part renders under.
+	{
+		code: `<script>import { sv } from 'slot-variants';\nconst card = sv({ base: 'p-4', variants: {} });</script>\n<div class={on ? card() : ''} class:p-2={!on} on:click={go}>y</div>`,
+		filename: 'a.svelte'
 	}
 ];
 
-// Vue: a bound attribute that isn't `class`, an empty binding, a dynamic
-// directive argument, a `v-if`, and a class object with no styled sibling.
 export const RESTYLE_VUE_VALID = [
 	// A `computed` read in the script without `.value` is the ref, not the
 	// result; a `computed` that isn't Vue's, or whose function has a block
@@ -527,6 +550,66 @@ export const RESTYLE_VUE_VALID = [
 ];
 
 export const RESTYLE_INVALID = [
+	{
+		// A spread may pass a `class`, which wins over a written `className`.
+		code:
+			IMPORT +
+			"const button = sv({ base: 'p-2', variants: {} });\nfunction Btn({ className, ...rest }) { return <button className={button({ ...rest, className: 'flex' })} />; }\n<Btn class=\"p-4\" />;",
+		errors: [restyle('p-4', 'p-2')]
+	},
+	{
+		// Solid: the keys of a host element's `classList` are classes added to
+		// its class attribute's.
+		code:
+			IMPORT +
+			"const card = sv({ base: 'p-4', variants: {} });\n<div class={card()} classList={{ 'p-2': on }} />;",
+		errors: [restyle('p-2', 'p-4')]
+	},
+	{
+		// A condition with side effects may change between two readings.
+		code:
+			IMPORT_SV_CN +
+			"const card = sv({ base: 'p-4', variants: {} });\n<div className={cn(next() ? card() : null, next() ? null : 'p-2')} />;",
+		errors: [restyle('p-2', 'p-4')]
+	},
+	{
+		// A slot call's key that can't be read may set any variant.
+		code:
+			IMPORT +
+			"const card = sv({ slots: { item: 'flex' }, multiSlots: ['item'], variants: { size: { sm: { item: 'p-2' }, lg: { item: 'm-2' } } }, defaultVariants: { size: 'lg' } });\nfunction Item({ className }) { const c = card({ size: 'sm' }); return <i className={c.item({ [k]: 1, class: className })} />; }\n<Item className=\"p-4\" />;\n<Item className=\"m-4\" />;",
+		errors: [restyle('p-4', 'p-2', 'item'), restyle('m-4', 'm-2', 'item')]
+	},
+	{
+		// A slot call's prop that its own spread may replace takes the
+		// element's value when it passes one.
+		code:
+			IMPORT +
+			"const card = sv({ slots: { item: 'flex' }, multiSlots: ['item'], variants: { size: { sm: { item: 'p-2' }, lg: { item: 'm-2' } } }, defaultVariants: { size: 'sm' } });\nfunction Item(props) { const c = card(); return <i className={c.item({ size: 'lg', ...props })} />; }\n<Item className=\"m-4\" />;\n<Item size=\"sm\" className=\"p-4\" />;\n<Item size=\"sm\" className=\"m-5\" />;",
+		errors: [restyle('m-4', 'm-2', 'item'), restyle('p-4', 'p-2', 'item')]
+	},
+	{
+		// A slot call spreading its props keeps the outer call's ones it
+		// doesn't replace: `size: 'sm'` still applies, not the default.
+		code:
+			IMPORT +
+			"const card = sv({ slots: { item: 'flex' }, multiSlots: ['item'], variants: { size: { sm: { item: 'p-2' }, lg: { item: 'm-2' } } }, defaultVariants: { size: 'lg' } });\nfunction Item(props) { const c = card({ size: 'sm' }); return <i className={c.item(props)} />; }\n<Item className=\"p-4\" />;\n<Item className=\"m-4\" />;",
+		errors: [restyle('p-4', 'p-2', 'item')]
+	},
+	{
+		// A slot call whose own preset can't be read keeps the outer call's
+		// when the element passes none.
+		code:
+			IMPORT +
+			"const card = sv({ slots: { item: 'flex' }, multiSlots: ['item'], variants: { size: { sm: { item: 'p-2' }, lg: { item: 'm-2' } } }, defaultVariants: { size: 'sm' }, presets: { big: { size: 'lg' } } });\nfunction Item({ preset, className }) { const c = card({ preset: 'big' }); return <i className={c.item({ preset, class: className })} />; }\n<Item className=\"m-4\" />;\n<Item className=\"p-4\" />;",
+		errors: [restyle('m-4', 'm-2', 'item')]
+	},
+	{
+		// A view of the props held in a `const` and passed whole.
+		code:
+			IMPORT +
+			"const button = sv({ base: 'p-2', variants: {} });\nfunction Btn(props) { const rest = omit(props, 'size'); return <button className={button(rest)} />; }\n<Btn className=\"p-4\" />;",
+		errors: [restyle('p-4', 'p-2')]
+	},
 	{
 		// Two spellings of one property, keyed apart but on one overlap node.
 		code:
@@ -773,7 +856,7 @@ function Button({ className }) {
 	{
 		// Solid: an object merged above the props forces its values over the
 		// element's, while `omit()` and the rest of `splitProps()` leave out
-		// the props they name.
+		// the props they name. A static computed key reads its prop too.
 		code:
 			IMPORT +
 			RESTYLE_PRESET_BUTTON +
@@ -816,7 +899,8 @@ function Computed(props) {
 function Other(props) {
 	return <button class={button({ size: options.size, class: props.class })} />;
 }
-<Computed size="sm" class="mt-2" />;
+<Computed size="lg" class="mt-2" />;
+<Computed size="sm" class="mt-3" />;
 <Other size="sm" class="mt-2" />;`,
 		errors: [
 			restyle('mt-2', 'mt-8'),
@@ -1950,6 +2034,13 @@ export const RESTYLE_SVELTE_INVALID = [
 		code: `<script>import { sv, cn } from 'slot-variants';\nconst card = sv({ slots: { header: 'px-4' } });\nconst c = card();</script>\n<div class={cn(c.header, 'px-8')}>y</div>`,
 		filename: 'a.svelte',
 		errors: [restyle('px-8', 'px-4', 'header')]
+	},
+	// A `class:` directive adds its class to the element's class attribute,
+	// shorthand or not.
+	{
+		code: `<script>import { sv } from 'slot-variants';\nconst card = sv({ base: 'p-4 active', variants: {} });</script>\n<div class={card()} class:p-2={on} class:active>y</div>`,
+		filename: 'a.svelte',
+		errors: [restyle('p-2', 'p-4'), dup('active')]
 	}
 ];
 

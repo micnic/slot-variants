@@ -74,11 +74,29 @@ type SvelteSpreadAttribute = {
 };
 
 // A directive: `bind:size={value}` is of kind `Binding`.
-type SvelteDirective = {
+// A `class:active={on}` directive: its expression is the condition its class
+// applies under, the class itself when it's shorthand (`class:active`).
+export type SvelteClassDirective = {
 	type: 'SvelteDirective';
-	kind: string;
+	kind: 'Class';
+	key: { name: { name: string; range: [number, number] } };
+	expression: Expression;
+};
+
+type SvelteOtherDirective = {
+	type: 'SvelteDirective';
+	kind:
+		| 'Action'
+		| 'Animation'
+		| 'Binding'
+		| 'EventHandler'
+		| 'Let'
+		| 'Ref'
+		| 'Transition';
 	key: { name: { name: string } };
 };
+
+type SvelteDirective = SvelteClassDirective | SvelteOtherDirective;
 
 // Every other attribute kind svelte-eslint-parser emits on a start tag.
 type SvelteOtherAttribute = {

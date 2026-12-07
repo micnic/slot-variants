@@ -1,7 +1,6 @@
 import type { Rule } from 'eslint';
 import type {
 	CallExpression,
-	ConditionalExpression,
 	Identifier,
 	LogicalExpression,
 	MemberExpression,
@@ -26,10 +25,12 @@ import {
 	type StyledClasses,
 	type StyledContext
 } from './styled-values.ts';
+import { isSideEffectFree } from './side-effects.ts';
 import {
 	extractCnTokens,
 	forEachStaticItem,
-	pushBaseQuasiTokens
+	pushBaseQuasiTokens,
+	readBranchCondition
 } from './token-extraction.ts';
 import {
 	areExclusiveMatchers,
@@ -38,14 +39,12 @@ import {
 	type VariantMatchers
 } from './token-model.ts';
 
-// A node whose two sides never render together: a ternary, or an `||` / `??`.
-type BranchNode = ConditionalExpression | LogicalExpression;
-
 /**
- * The side of each branch node a part was written in: `true` for a ternary's
- * consequent or a logical's left side, `false` for the other.
+ * The side of each branch condition a part was written in, by the condition's
+ * key: `true` where it holds — a ternary's consequent, the right side of `&&`,
+ * the left side of `||` / `??` — and `false` where it doesn't.
  */
-export type BranchPath = ReadonlyMap<BranchNode, boolean>;
+export type BranchPath = ReadonlyMap<string, boolean>;
 
 // The branch path of each part, by its index; a part outside any branch node
 // has no entry.
@@ -143,17 +142,29 @@ const countParts = (parts: ClassParts): PartCounts => ({
 	dynamic: parts.dynamic.length
 });
 
-// Adds a branch node's side to the paths of the parts from `from` to `to`.
+// Adds a branch condition's side to the paths of the parts from `from` to
+// `to`.
 const markRange = (
 	paths: BranchPath[],
 	from: number,
 	to: number,
-	node: BranchNode,
+	key: string,
 	side: boolean
 ) => {
 	for (let index = from; index < to; index += 1) {
-		paths[index] = new Map(pathAt(paths, index)).set(node, side);
+		paths[index] = new Map(pathAt(paths, index)).set(key, side);
 	}
+};
+
+// The key a branch's condition is recorded under: its text, so a condition
+// written twice in one position is one branch, and `!cond` its other side.
+// One with side effects may change in between, so it's keyed by where it is.
+const getConditionKey = (condition: Node, ctx: StyledContext): string => {
+	if (isSideEffectFree(condition)) {
+		return `cond:${ctx.sourceCode.getText(condition)}`;
+	}
+
+	return `at:${ctx.sourceCode.getRange(condition)[0]}`;
 };
 
 /**
@@ -280,8 +291,8 @@ export const collectParts = (
 	}
 
 	if (resolved.type === 'ConditionalExpression') {
-		collectBranch(resolved, resolved.consequent, true, ctx, parts);
-		collectBranch(resolved, resolved.alternate, false, ctx, parts);
+		collectBranch(resolved.test, resolved.consequent, true, ctx, parts);
+		collectBranch(resolved.test, resolved.alternate, false, ctx, parts);
 
 		return;
 	}
@@ -307,18 +318,18 @@ export const collectParts = (
 	extractCnTokens(resolved, parts.literals, ctx.sourceCode);
 };
 
-// `a && b` renders `b` or nothing; `a || b` and `a ?? b` render one side.
+// `a && b` renders `b` when `a` holds; `a || b` and `a ?? b` render `a` when
+// it holds and `b` otherwise (a nullish `a` being falsy).
 const collectLogicalParts = (
 	node: LogicalExpression,
 	ctx: StyledContext,
 	parts: ClassParts
 ) => {
-	if (node.operator === '&&') {
-		collectParts(node.right, ctx, parts);
-	} else {
-		collectBranch(node, node.left, true, ctx, parts);
-		collectBranch(node, node.right, false, ctx, parts);
+	if (node.operator !== '&&') {
+		collectBranch(node.left, node.left, true, ctx, parts);
 	}
+
+	collectBranch(node.left, node.right, node.operator === '&&', ctx, parts);
 };
 
 // The literal classes around a template's substitutions, and the parts of
@@ -341,29 +352,46 @@ const collectTemplateParts = (
 };
 
 /**
- * Walks one side of a branch node, marking the parts it adds with its side,
- * so they are never paired with the other side's parts.
+ * Collects the parts that render when `test` holds, or when it doesn't unless
+ * `truthy`, marking them with that side, so they are never paired with the
+ * other side's parts.
  */
-const collectBranch = (
-	node: BranchNode,
-	branch: Node,
-	side: boolean,
+export const collectUnderCondition = (
+	test: Node,
+	truthy: boolean,
 	ctx: StyledContext,
-	parts: ClassParts
+	parts: ClassParts,
+	collect: () => void
 ) => {
 	const start = countParts(parts);
+	const { condition, holds } = readBranchCondition(test, truthy);
+	const key = getConditionKey(condition, ctx);
 
-	collectParts(branch, ctx, parts);
+	collect();
 
 	for (const kind of PART_KINDS) {
 		markRange(
 			parts.paths[kind],
 			start[kind],
 			parts[kind].length,
-			node,
-			side
+			key,
+			holds
 		);
 	}
+};
+
+// Walks the branch of `test` that renders when it holds, or when it doesn't
+// unless `truthy`.
+const collectBranch = (
+	test: Node,
+	branch: Node,
+	truthy: boolean,
+	ctx: StyledContext,
+	parts: ClassParts
+) => {
+	collectUnderCondition(test, truthy, ctx, parts, () => {
+		collectParts(branch, ctx, parts);
+	});
 };
 
 /**

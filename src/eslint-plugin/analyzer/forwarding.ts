@@ -40,6 +40,7 @@ import {
 	pushRawRangeTokens,
 	type SvelteAttribute,
 	type SvelteAttributePart,
+	type SvelteClassDirective,
 	type SvelteStartTag,
 	type VAttribute,
 	type VDirectiveKey,
@@ -47,6 +48,7 @@ import {
 } from './markup.ts';
 import {
 	areExclusivePaths,
+	collectUnderCondition,
 	type BranchPath,
 	type ClassParts,
 	collectCallParts,
@@ -64,6 +66,7 @@ import {
 	isUndefinedValue
 } from './static-predicates.ts';
 import {
+	getMemberKey,
 	readOverride,
 	literalStyles,
 	readVariantValue,
@@ -140,6 +143,9 @@ export type ComponentSite = {
 // The site of a class attribute written on an element, under `prop` and
 // looked up in `scope`: null for an element that isn't a component's.
 type SiteMaker = (prop: string, scope: Scope.Scope) => ComponentSite | null;
+
+// An element's attribute, and the props the attributes after it set.
+type ReplacedAttribute<T> = readonly [T, ReadonlySet<string>];
 
 /** A file's scan, as the module cache analyzes it. */
 export type ModuleScan = {
@@ -227,13 +233,16 @@ type CollectedPosition = Pick<PendingPosition, 'site'> & { parts: ClassParts };
 
 // Calls whose result is a single-file component's props, read at the top level
 // of its script: Svelte's `$props()` rune, and Vue's `defineProps()` (bare or
-// under `withDefaults()`) and `useAttrs()`.
-const PROPS_SOURCES = new Set([
-	'$props',
-	'defineProps',
-	'withDefaults',
-	'useAttrs'
-]);
+// under `withDefaults()`). Vue's `useAttrs()` is its props but the declared
+// ones.
+const PROPS_SOURCES = new Set(['$props', 'defineProps', 'withDefaults']);
+
+// Calls whose result is a view of the props object they're handed: Solid's
+// `merge()` and `mergeProps()`, which merge objects below or above it, its
+// `omit()`, which leaves out the props it names, and its `splitProps()`, whose
+// parts are read where it's destructured. Any other call handed the props may
+// compute anything from them.
+const PROPS_VIEWS = new Set(['merge', 'mergeProps', 'omit', 'splitProps']);
 
 const NO_DEFAULTS: ReadonlyMap<string, Node> = new Map();
 
@@ -308,47 +317,21 @@ const lookupBinding = <T>(
 	return bindings.get(variable) ?? null;
 };
 
-// The names of the attributes after the one at `index`, which replace a prop
-// a spread there passes.
-const getNamesAfter = <T>(
+// Each attribute, with the props the attributes after it set, which replace
+// one it passes.
+const withReplacedAfter = <T>(
 	attributes: ReadonlyArray<T>,
-	index: number,
-	getName: (attribute: T) => string | null
-): ReadonlySet<string> => {
-	const names = new Set<string>();
+	getNames: (attribute: T) => Iterable<string>
+): ReadonlyArray<ReplacedAttribute<T>> => {
+	const paired: ReplacedAttribute<T>[] = [];
+	let after: ReadonlySet<string> = NO_PROPS;
 
-	for (const attribute of attributes.slice(index + 1)) {
-		const name = getName(attribute);
-
-		if (name !== null) {
-			names.add(name);
-		}
+	for (const attribute of [...attributes].reverse()) {
+		paired.unshift([attribute, after]);
+		after = new Set([...after, ...getNames(attribute)]);
 	}
 
-	return names;
-};
-
-const getJsxSpreadReplacer = (
-	attribute: JsxOpeningElement['attributes'][number]
-): string | null => {
-	if (attribute.type !== 'JSXAttribute') {
-		return null;
-	}
-
-	return getJsxAttributeName(attribute);
-};
-
-const getSvelteReplacer = (
-	attribute: SvelteStartTag['attributes'][number]
-): string | null => {
-	if (
-		attribute.type === 'SvelteAttribute' ||
-		attribute.type === 'SvelteShorthandAttribute'
-	) {
-		return attribute.key.name;
-	}
-
-	return null;
+	return paired;
 };
 
 const getJsxAttributeValue = (node: JsxAttribute): Node | null => {
@@ -680,12 +663,20 @@ export const createForwardingScan = (
 	// The values `const` declarations hold, read wherever the name is used.
 	const constValues = new Set<Node>();
 	// Whether a Vue component lets the attributes it doesn't declare as props
-	// fall through to its root element, and whether `class` is one it does.
+	// fall through to its root element, and the props it declares, filled in
+	// as its script is walked: its attributes (`$attrs`, `useAttrs()`) leave
+	// them out, and a declared `class` doesn't fall through.
 	let inheritsAttrs = true;
-	let declaresClass = false;
+	const declaredProps = new Set<string>();
 	let vueRoots: ReadonlyArray<VElement> | null = null;
 
 	const moduleScope = (): Scope.Scope => getModuleScope(sourceCode);
+
+	// A Vue component's attributes: its props, but those it declares.
+	const attrsProps = (): PropsObject => ({
+		...wholeProps(sourceCode.ast, NO_DEFAULTS),
+		omitted: declaredProps
+	});
 
 	const deferParts = (
 		site: ComponentSite | null,
@@ -952,6 +943,10 @@ export const createForwardingScan = (
 	const getPropsSource = (init: CallExpression): PropsObject | null => {
 		const { callee } = init;
 
+		if (callee.type === 'Identifier' && callee.name === 'useAttrs') {
+			return attrsProps();
+		}
+
 		if (callee.type === 'Identifier' && PROPS_SOURCES.has(callee.name)) {
 			return wholeProps(
 				sourceCode.ast,
@@ -959,10 +954,12 @@ export const createForwardingScan = (
 			);
 		}
 
+		if (callee.type !== 'Identifier' || !PROPS_VIEWS.has(callee.name)) {
+			return null;
+		}
+
 		const found = findPropsArgument(init.arguments);
 
-		// Most calls are handed no props object, so their arguments are
-		// never read as defaults.
 		if (found === null) {
 			return null;
 		}
@@ -1133,24 +1130,21 @@ export const createForwardingScan = (
 			return null;
 		}
 
-		return wholeProps(sourceCode.ast, NO_DEFAULTS);
+		return attrsProps();
 	};
 
 	// The props object a name refers to, or `$attrs` in a Vue template.
 	const getPropsOrAttrs = (node: Identifier): PropsObject | null =>
 		getPropsObject(node) ?? readTemplateAttrs(node);
 
-	// The props object a non-computed member read is off, or `$attrs` in a
-	// Vue template, and the prop it names.
+	// The props object a member read is off, or `$attrs` in a Vue template,
+	// and the prop it names, which a computed key names when it's static.
 	const readMember = (node: MemberExpression): MemberRead | null => {
 		// Read through type-only wrappers: `props!.size`, `(props as P).size`
 		const object = unwrapExpression(node.object);
+		const prop = getMemberKey(node, ctx);
 
-		if (
-			node.computed ||
-			node.property.type !== 'Identifier' ||
-			object.type !== 'Identifier'
-		) {
+		if (prop === null || object.type !== 'Identifier') {
 			return null;
 		}
 
@@ -1160,7 +1154,7 @@ export const createForwardingScan = (
 			return null;
 		}
 
-		return { source, prop: node.property.name };
+		return { source, prop };
 	};
 
 	// The value a props object forces over the element's for a prop read off
@@ -1243,14 +1237,15 @@ export const createForwardingScan = (
 		component: Component
 	): PropsObject | null => {
 		// Read by name, not resolved: a `const` holding a view of the props
-		// (`omit(props, …)`) is a props object of its own, unlike its call.
+		// (`omit(props, …)`) is a props object of its own, unlike its call;
+		// so is `$attrs` in a Vue template.
 		const node = unwrapExpression(value);
 
 		if (node.type !== 'Identifier') {
 			return null;
 		}
 
-		const source = getPropsObject(node);
+		const source = getPropsOrAttrs(node);
 
 		if (source === null || source.component !== component) {
 			return null;
@@ -1509,22 +1504,22 @@ export const createForwardingScan = (
 		);
 	};
 
-	// Whether a runtime props declaration names `class`: in an array of
-	// names, or as a key of an object.
-	const declaresClassProp = (declaration: Node): boolean => {
+	// Records the props a runtime props declaration names: in an array of
+	// names, or as the keys of an object.
+	const addDeclaredProps = (declaration: Node) => {
 		const resolved = ctx.resolve(declaration);
 
 		if (resolved.type === 'ObjectExpression') {
-			return getProperties(resolved).has('class');
+			for (const name of getProperties(resolved).keys()) {
+				declaredProps.add(name);
+			}
+
+			return;
 		}
 
-		let found = false;
-
 		forEachStringLiteralElement(resolved, sourceCode, (name) => {
-			found ||= name === 'class';
+			declaredProps.add(name);
 		});
-
-		return found;
 	};
 
 	// A Vue component's options (`defineOptions()`, `defineComponent()` or
@@ -1542,8 +1537,8 @@ export const createForwardingScan = (
 			inheritsAttrs = isLiteralTrue(value);
 		}
 
-		if (props !== undefined && declaresClassProp(props)) {
-			declaresClass = true;
+		if (props !== undefined) {
+			addDeclaredProps(props);
 		}
 	};
 
@@ -1563,9 +1558,13 @@ export const createForwardingScan = (
 		}
 
 		if (callee.name === 'defineProps') {
-			declaresClass ||=
-				readTypedProps(node, sourceCode.ast).has('class') ||
-				(declaration !== null && declaresClassProp(declaration));
+			for (const name of readTypedProps(node, sourceCode.ast).keys()) {
+				declaredProps.add(name);
+			}
+
+			if (declaration !== null) {
+				addDeclaredProps(declaration);
+			}
 		} else if (
 			declaration !== null &&
 			(callee.name === 'defineOptions' ||
@@ -1879,6 +1878,46 @@ export const createForwardingScan = (
 		return classes;
 	};
 
+	// The props a JSX attribute sets: its own, or the classes a spread passes.
+	const getJsxSetNames = (
+		attribute: JsxOpeningElement['attributes'][number]
+	): Iterable<string> => {
+		if (attribute.type === 'JSXSpreadAttribute') {
+			return readSpreadClasses(
+				attribute.argument,
+				CLASS_ATTRIBUTES
+			).keys();
+		}
+
+		const name = getJsxAttributeName(attribute);
+
+		if (name === null) {
+			return [];
+		}
+
+		return [name];
+	};
+
+	const getSvelteSetNames = (
+		attribute: SvelteStartTag['attributes'][number]
+	): Iterable<string> => {
+		if (attribute.type === 'SvelteSpreadAttribute') {
+			return readSpreadClasses(
+				attribute.argument,
+				CLASS_ATTRIBUTES
+			).keys();
+		}
+
+		if (
+			attribute.type === 'SvelteAttribute' ||
+			attribute.type === 'SvelteShorthandAttribute'
+		) {
+			return [attribute.key.name];
+		}
+
+		return [];
+	};
+
 	// Each class an object spread into an element's attributes passes, as a
 	// class attribute would, unless an attribute after it replaces it.
 	const visitClassSpread = (
@@ -1899,9 +1938,11 @@ export const createForwardingScan = (
 	};
 
 	// A Svelte class attribute, read when each of its parts is a class list
-	// of its own.
+	// of its own, with the classes the element's `class:` directives add to
+	// it, each under its condition.
 	const visitSvelteAttribute = (
 		attribute: SvelteAttribute,
+		directives: ReadonlyArray<SvelteClassDirective>,
 		site: ComponentSite | null
 	) => {
 		if (
@@ -1919,13 +1960,54 @@ export const createForwardingScan = (
 					collectParts(part.expression, ctx, parts);
 				}
 			}
+
+			for (const { key, expression } of directives) {
+				collectUnderCondition(expression, true, ctx, parts, () => {
+					pushRawRangeTokens(
+						sourceCode,
+						key.name.range,
+						parts.literals
+					);
+				});
+			}
 		});
 	};
 
-	const visitJsxAttribute = (attribute: JsxAttribute, site: SiteMaker) => {
+	// The values of a host element's Solid `classList` attributes, whose keys
+	// are classes it adds to its class attribute's. A component is passed
+	// `classList` as a prop like any other.
+	const getClassLists = (node: JsxOpeningElement): Node[] => {
+		if (getJsxComponentName(node) !== null) {
+			return [];
+		}
+
+		return node.attributes.flatMap((attribute) => {
+			if (
+				attribute.type !== 'JSXAttribute' ||
+				getJsxAttributeName(attribute) !== 'classList'
+			) {
+				return [];
+			}
+
+			return getJsxAttributeValue(attribute) ?? [];
+		});
+	};
+
+	// A JSX class attribute, unless an attribute after it replaces it, with
+	// the classes the element's `classList` adds.
+	const visitJsxAttribute = (
+		attribute: JsxAttribute,
+		replaced: ReadonlySet<string>,
+		classLists: ReadonlyArray<Node>,
+		site: SiteMaker
+	) => {
 		const prop = getJsxAttributeName(attribute);
 
-		if (prop === null || !CLASS_ATTRIBUTES.has(prop)) {
+		if (
+			prop === null ||
+			!CLASS_ATTRIBUTES.has(prop) ||
+			replaced.has(prop)
+		) {
 			return;
 		}
 
@@ -1937,6 +2019,10 @@ export const createForwardingScan = (
 
 		deferParts(site(prop, sourceCode.getScope(value)), (parts) => {
 			collectParts(value, ctx, parts);
+
+			for (const classList of classLists) {
+				collectParts(classList, ctx, parts);
+			}
 		});
 	};
 
@@ -2014,21 +2100,23 @@ export const createForwardingScan = (
 				}
 			);
 
-			node.attributes.forEach((attribute, index) => {
-				if (attribute.type === 'JSXAttribute') {
-					visitJsxAttribute(attribute, site);
+			const classLists = getClassLists(node);
 
-					return;
+			for (const [attribute, replaced] of withReplacedAfter(
+				node.attributes,
+				getJsxSetNames
+			)) {
+				if (attribute.type === 'JSXAttribute') {
+					visitJsxAttribute(attribute, replaced, classLists, site);
+					continue;
 				}
 
 				const { argument } = attribute;
 
-				visitClassSpread(
-					argument,
-					getNamesAfter(node.attributes, index, getJsxSpreadReplacer),
-					(prop) => site(prop, sourceCode.getScope(argument))
+				visitClassSpread(argument, replaced, (prop) =>
+					site(prop, sourceCode.getScope(argument))
 				);
-			});
+			}
 		},
 		SvelteElement(node: MarkupNode) {
 			/* c8 ignore next 3 -- the selector only matches this type */
@@ -2052,21 +2140,31 @@ export const createForwardingScan = (
 			}
 
 			const { attributes } = node.startTag;
+			const directives = attributes.filter(
+				(attribute): attribute is SvelteClassDirective =>
+					attribute.type === 'SvelteDirective' &&
+					attribute.kind === 'Class'
+			);
 
-			attributes.forEach((attribute, index) => {
+			for (const [attribute, replaced] of withReplacedAfter(
+				attributes,
+				getSvelteSetNames
+			)) {
 				if (attribute.type === 'SvelteSpreadAttribute') {
-					visitClassSpread(
-						attribute.argument,
-						getNamesAfter(attributes, index, getSvelteReplacer),
-						(prop) => site(prop, scope)
+					visitClassSpread(attribute.argument, replaced, (prop) =>
+						site(prop, scope)
 					);
-				} else if (attribute.type === 'SvelteAttribute') {
+				} else if (
+					attribute.type === 'SvelteAttribute' &&
+					!replaced.has(attribute.key.name)
+				) {
 					visitSvelteAttribute(
 						attribute,
+						directives,
 						site(attribute.key.name, scope)
 					);
 				}
-			});
+			}
 		},
 		'Program:exit'() {
 			const positions: CollectedPosition[] = [];
@@ -2079,7 +2177,11 @@ export const createForwardingScan = (
 						trackForwarding(parts);
 					}
 
-					if (item.fallsThrough && inheritsAttrs && !declaresClass) {
+					if (
+						item.fallsThrough &&
+						inheritsAttrs &&
+						!declaredProps.has('class')
+					) {
 						trackFallthrough(parts);
 					}
 				});

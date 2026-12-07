@@ -58,6 +58,12 @@ type LiteralSink = TokenSink & Pick<TokenExtractionContext, 'sourceCode'>;
 export type NodeVisitor = (node: Node) => void;
 
 /**
+ * A branch's condition, its leading `!`s and type-only wrappers read through,
+ * and whether the branch renders when that condition holds.
+ */
+export type BranchCondition = { condition: Node; holds: boolean };
+
+/**
  * The variant values a preset sets that can be read, and whether that is all
  * of them: one with a spread or a value that can't be read may set others.
  */
@@ -249,6 +255,25 @@ const getConstantTruthiness = (node: Node): boolean | null => {
 	return null;
 };
 
+/**
+ * The condition the branch of `test` that renders reads, its truthy one unless
+ * `truthy` is false: `cond!` reads `cond`, and `!cond` flips the branch.
+ */
+export const readBranchCondition = (
+	test: Node,
+	truthy: boolean
+): BranchCondition => {
+	let condition = unwrapExpression(test);
+	let holds = truthy;
+
+	while (condition.type === 'UnaryExpression' && condition.operator === '!') {
+		condition = unwrapExpression(condition.argument);
+		holds = !holds;
+	}
+
+	return { condition, holds };
+};
+
 // `source` under the branch of `test` that renders, its truthy one unless
 // `truthy` is false. Keyed on the condition's source text so the same
 // condition spelled twice resolves to one matcher. Leading `!` flips the branch
@@ -261,14 +286,7 @@ const withCondition = (
 	sourceCode: SourceCode,
 	truthy = true
 ): VariantMatchers | null => {
-	let condition = unwrapExpression(test);
-	let holds = truthy;
-
-	while (condition.type === 'UnaryExpression' && condition.operator === '!') {
-		condition = unwrapExpression(condition.argument);
-		holds = !holds;
-	}
-
+	const { condition, holds } = readBranchCondition(test, truthy);
 	const constant = getConstantTruthiness(condition);
 
 	if (constant === holds) {

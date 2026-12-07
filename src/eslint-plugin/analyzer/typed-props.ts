@@ -18,6 +18,12 @@ type PropertySignature = TypeNode & {
 
 type TypeLiteral = TypeNode & { members: TypeMembers };
 
+// A literal type: `true`, `'sm'`, `1`, or a template or negative number one,
+// whose literal has no plain value.
+type LiteralType = TypeNode & {
+	literal: { value?: string | number | boolean | bigint | null };
+};
+
 // A union or an intersection of types.
 type CompositeType = TypeNode & { types: ReadonlyArray<TypeNode> };
 
@@ -57,6 +63,9 @@ const typedPropsByCall = new WeakMap<
 const isTypeLiteral = (node: TypeNode): node is TypeLiteral =>
 	node.type === 'TSTypeLiteral' && 'members' in node;
 
+const isLiteralType = (node: TypeNode): node is LiteralType =>
+	node.type === 'TSLiteralType' && 'literal' in node;
+
 const isUnionType = (node: TypeNode): node is CompositeType =>
 	node.type === 'TSUnionType' && 'types' in node;
 
@@ -84,11 +93,15 @@ const isTypeArguments = (value: unknown): value is TypeArguments =>
 	'params' in value &&
 	Array.isArray(value.params);
 
-// Whether a prop's type includes `boolean`, alone or in a union, as Vue then
-// casts the prop to `false` when an element leaves it out.
+// Whether a prop's type includes `boolean`, or `true` or `false`, alone or in
+// a union, as Vue then casts the prop to `false` when an element leaves it out.
 const includesBoolean = (node: TypeNode): boolean => {
 	if (isUnionType(node)) {
 		return node.types.some(includesBoolean);
+	}
+
+	if (isLiteralType(node)) {
+		return typeof node.literal.value === 'boolean';
 	}
 
 	return node.type === 'TSBooleanKeyword';

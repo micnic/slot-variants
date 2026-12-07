@@ -538,8 +538,9 @@ const readCallProps = (
 		return NO_CALL_PROPS;
 	}
 
-	// Props that aren't an object literal are one object spread into them.
-	let spread: Node;
+	// Props that aren't an object literal are one object spread into them,
+	// kept as written, as a spread's readers follow a name themselves.
+	let spread: Node = arg;
 
 	if (arg.type === 'SpreadElement') {
 		spread = arg.argument;
@@ -549,8 +550,6 @@ const readCallProps = (
 		if (resolved.type === 'ObjectExpression') {
 			return readObjectProps(resolved, ctx);
 		}
-
-		spread = resolved;
 	}
 
 	return { read: EMPTY_PROPS, spreads: [spread], overridable: NO_KEYS };
@@ -599,24 +598,37 @@ const readOuterProps = (
 	};
 };
 
+// The spreads of two calls' props, the outer call's first; null when either
+// has a key that can't be read.
+const joinSpreads = (
+	outer: CallProps['spreads'],
+	inner: CallProps['spreads']
+): CallProps['spreads'] => {
+	if (outer === null || inner === null) {
+		return null;
+	}
+
+	return [...outer, ...inner];
+};
+
 // The props a slot call runs its variant function with: the outer call's,
-// with its own merged in. Props of its own that can't all be read may replace
-// any of the outer call's, so only its own are read then.
+// with its own merged in. Spreads of its own may replace any of the outer
+// call's, which are then read as ones a spread may replace.
 const mergeCallProps = (
 	outerProps: CallProps,
 	inner: CallProps,
 	options: CallOptions,
 	ctx: StyledContext
 ): CallProps => {
-	if (!readsAll(inner)) {
-		return inner;
-	}
-
 	const outer = readOuterProps(outerProps, inner, options, ctx);
-	// Props of its own that can all be read spread nothing, so the outer
-	// call's spreads are all there is.
 	const read = new Map(outer.read);
 	const overridable = new Set(outer.overridable);
+
+	if (!readsAll(inner)) {
+		for (const key of read.keys()) {
+			overridable.add(key);
+		}
+	}
 
 	// A prop of its own replaces the outer call's, whatever that spreads,
 	// unless it's `undefined`; a class is merged instead.
@@ -632,9 +644,16 @@ const mergeCallProps = (
 		}
 	}
 
-	const { basePreset, spreads } = outer;
+	for (const key of inner.overridable) {
+		overridable.add(key);
+	}
 
-	return { read, spreads, overridable, basePreset };
+	return {
+		read,
+		spreads: joinSpreads(outer.spreads, inner.spreads),
+		overridable,
+		basePreset: outer.basePreset
+	};
 };
 
 // The values a call keeps from its `defaultVariants`, and the optional
@@ -769,9 +788,10 @@ const buildCallMatchers = (
 	let unreadPreset: Node | undefined;
 	let readPreset = preset;
 
+	// A slot call then still applies its outer call's preset.
 	if (preset === UNKNOWN_PRESET) {
 		unreadPreset = read.get('preset');
-		readPreset = NO_PRESET;
+		readPreset = readPresetMatchers(props.basePreset, options, ctx);
 	}
 
 	return {
@@ -1610,7 +1630,12 @@ export const forEachOverrideTarget = (
 	}
 };
 
-/** The `class` / `className` a call site's props pass, spread ones included. */
+/**
+ * The `class` / `className` a call site's props pass, spread ones included.
+ * A written `class` no spread may replace is all there is, as `sv()` reads
+ * `class` before `className`; a spread may still pass `class` over a written
+ * `className`.
+ */
 export const readOverride = (
 	arg: Expression | SpreadElement | undefined,
 	ctx: StyledContext
@@ -1621,8 +1646,8 @@ export const readOverride = (
 	if (
 		spreads === null ||
 		(value !== null &&
-			!overridable.has('class') &&
-			!overridable.has('className'))
+			value === read.get('class') &&
+			!overridable.has('class'))
 	) {
 		return { value, spreads: NO_SPREADS };
 	}
