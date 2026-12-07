@@ -915,6 +915,25 @@ const panSpec: PrefixSpec = {
 	fallback: 'other'
 };
 
+// `col-start-*`/`col-end-*` are their own classGroups (kept as distinct
+// categories), but `col-auto`, `col-span-*`, and a bare `col-3` are all one
+// `col-start-end` classGroup — they share one category, and the
+// bare-integer/arbitrary form reaches it through the fallback. `row` alike.
+const gridLineSpec: PrefixSpec = {
+	keywords: categoryMap([
+		['value', ['span', 'auto']],
+		['start', ['start']],
+		['end', ['end']]
+	]),
+	fallback: 'value'
+};
+
+// Size bounds (`min-*`/`max-*`): each dimension is its own category.
+const sizeBoundSpec: PrefixSpec = {
+	keywords: selfMap(['w', 'h', 'inline', 'block']),
+	fallback: 'other'
+};
+
 // Single-property color utilities (`fill`, `accent`, `caret`): every value is a
 // color, so they all share one category regardless of shape.
 const colorSpec: PrefixSpec = {
@@ -1384,34 +1403,10 @@ const PREFIX_SPECS: ReadonlyMap<string, PrefixSpec> = new Map(
 		self: unifiedSpec,
 		inline: inlineSpec,
 		block: unifiedSpec,
-		// `col-start-*`/`col-end-*` are their own classGroups (kept as distinct
-		// categories below), but `col-auto`, `col-span-*`, and a bare `col-3`
-		// are all one `col-start-end` classGroup — they share one category, and
-		// the bare-integer/arbitrary form reaches it through the fallback.
-		col: {
-			keywords: categoryMap([
-				['value', ['span', 'auto']],
-				['start', ['start']],
-				['end', ['end']]
-			]),
-			fallback: 'value'
-		},
-		row: {
-			keywords: categoryMap([
-				['value', ['span', 'auto']],
-				['start', ['start']],
-				['end', ['end']]
-			]),
-			fallback: 'value'
-		},
-		min: {
-			keywords: selfMap(['w', 'h', 'inline', 'block']),
-			fallback: 'other'
-		},
-		max: {
-			keywords: selfMap(['w', 'h', 'inline', 'block']),
-			fallback: 'other'
-		},
+		col: gridLineSpec,
+		row: gridLineSpec,
+		min: sizeBoundSpec,
+		max: sizeBoundSpec,
 		rounded: { keywords: selfMap(CORNERS), fallback: 'all' },
 		backdrop: {
 			keywords: selfMap([
@@ -1430,30 +1425,7 @@ const PREFIX_SPECS: ReadonlyMap<string, PrefixSpec> = new Map(
 		scroll: {
 			keywords: categoryMap([
 				['behavior', ['smooth', 'auto']],
-				...[
-					'm',
-					'mt',
-					'mr',
-					'mb',
-					'ml',
-					'mx',
-					'my',
-					'ms',
-					'me',
-					'mbs',
-					'mbe',
-					'p',
-					'pt',
-					'pr',
-					'pb',
-					'pl',
-					'px',
-					'py',
-					'ps',
-					'pe',
-					'pbs',
-					'pbe'
-				].map((side) => [side, [side]] as const)
+				...SPACING_OVERLAP_NODES.map((side) => [side, [side]] as const)
 			]),
 			fallback: 'other'
 		},
