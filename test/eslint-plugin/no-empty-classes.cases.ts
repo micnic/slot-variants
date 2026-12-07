@@ -820,6 +820,22 @@ export const NO_EMPTY_CLASSES_INVALID = [
 		errors: [{ messageId: 'emptyString' }, { messageId: 'emptyString' }]
 	},
 	{
+		// Empty containers in both branches apply no classes either.
+		code: IMPORT_CN + "cn('flex', isActive ? [] : []);",
+		output: IMPORT_CN + "cn('flex');",
+		errors: [{ messageId: 'emptyArray' }, { messageId: 'emptyArray' }]
+	},
+	{
+		code: IMPORT_CN + "cn('flex', isActive ? {} : '');",
+		output: IMPORT_CN + "cn('flex');",
+		errors: [{ messageId: 'emptyObject' }, { messageId: 'emptyString' }]
+	},
+	{
+		// One empty branch alone keeps the other's classes, so no fix.
+		code: IMPORT_CN + "cn('flex', isActive ? [] : 'p-2');",
+		errors: [{ messageId: 'emptyArray' }]
+	},
+	{
 		// A condition that only reads values goes with the removed argument.
 		code: IMPORT_CN + "cn('flex', this.a?.[b] && '');",
 		output: IMPORT_CN + "cn('flex');",

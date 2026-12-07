@@ -27,8 +27,24 @@ type EmptyConfigChecker = (
 const isEmptyStringNode = (node: Node): boolean =>
 	getStaticStringText(node) === '';
 
-const resolvesToEmptyString = (context: Rule.RuleContext, node: Node) =>
-	isEmptyStringNode(resolveStaticValue(node, context.sourceCode));
+const isEmptyArrayLiteral = (node: Node): boolean =>
+	node.type === 'ArrayExpression' && node.elements.length === 0;
+
+// `[]` and `{}` are the empty forms of a config container. `requiredVariants`
+// and `multiSlots` also accept a boolean, which is never empty.
+const isEmptyContainer = (value: Node): boolean => {
+	if (value.type === 'ObjectExpression') {
+		return value.properties.length === 0;
+	}
+
+	return isEmptyArrayLiteral(value);
+};
+
+const isWhollyEmpty = (context: Rule.RuleContext, value: Node): boolean => {
+	const node = resolveStaticValue(value, context.sourceCode);
+
+	return isEmptyStringNode(node) || isEmptyContainer(node);
+};
 
 // The fix a cn-style branch inherits, which removes the whole enclosing
 // argument or element. That drops the branch's condition too, so the fix is
@@ -52,8 +68,8 @@ const getBranchFix = (
 
 	if (
 		isSideEffectFree(node.test) &&
-		resolvesToEmptyString(context, node.consequent) &&
-		resolvesToEmptyString(context, node.alternate)
+		isWhollyEmpty(context, node.consequent) &&
+		isWhollyEmpty(context, node.alternate)
 	) {
 		return fix;
 	}
@@ -221,9 +237,6 @@ const checkVariantsForEmpty = (
 	});
 };
 
-const isEmptyArrayLiteral = (node: Node): boolean =>
-	node.type === 'ArrayExpression' && node.elements.length === 0;
-
 // A compound matcher (any entry key other than `class`, `className`, `slots`
 // and `preset`) whose value is a literal empty array could never match, and a
 // `compoundSlots` entry whose `slots` is one targets no slot, so `sv()`
@@ -294,16 +307,6 @@ const checkSlotsForEmpty = (
 	visitRecordForEmpty(context, rawValue, remove, (slotValue) => {
 		visitForEmptyClasses(context, slotValue, true);
 	});
-};
-
-// `[]` and `{}` are the empty forms of a config container. `requiredVariants`
-// and `multiSlots` also accept a boolean, which is never empty.
-const isEmptyContainer = (value: Node): boolean => {
-	if (value.type === 'ObjectExpression') {
-		return value.properties.length === 0;
-	}
-
-	return isEmptyArrayLiteral(value);
 };
 
 // The config containers that hold no class values of their own — variant
@@ -394,12 +397,6 @@ const getKeptMarker = (
 	}
 
 	return null;
-};
-
-const isWhollyEmpty = (context: Rule.RuleContext, value: Node): boolean => {
-	const node = resolveStaticValue(value, context.sourceCode);
-
-	return isEmptyStringNode(node) || isEmptyContainer(node);
 };
 
 // A `createSV()` factory config may carry a spread or computed key (reported
