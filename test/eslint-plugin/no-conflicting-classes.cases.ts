@@ -697,6 +697,8 @@ export const NO_CONFLICTING_NS_VALID = [
 	IMPORT_CN + "cn('hover:before:p-2', 'before:hover:p-4');",
 	// The same for any arbitrary variant.
 	IMPORT_CN + "cn('[&>p]:hover:p-2', 'hover:[&>p]:p-4');",
+	// A quoted string left open runs to the token's end, splitting it nowhere.
+	`${IMPORT_CN}cn("[&:has('(:p-2 [&:has('(:p-4");`,
 	// Joined by a non-breaking space, `p-2` and `p-4` are one class.
 	IMPORT_CN + "cn('p-2\u00a0p-4');",
 	// Class prefixes named like `Object.prototype` members are no known
@@ -1953,6 +1955,20 @@ export const NO_CONFLICTING_NS_INVALID = [
 		code: IMPORT_CN + "cn('hover:focus:*:w-4', 'focus:hover:*:w-8');",
 		errors: repeat(conflictCn('focus:hover:*:w-8, hover:focus:*:w-4'), 2)
 	},
+	...[
+		"[&:has(')')]",
+		'[&:has("(")]',
+		"[&[data-x=']']]",
+		'[&:has(\\()]',
+		"[&:has('\\'(')]",
+		'a]'
+	].map((variant) => ({
+		// A bracket in a quoted string or escaped with `\` counts for none,
+		// and a closing one with none open is passed over, so the variant
+		// still ends at its colon.
+		code: `${IMPORT_CN}cn(${JSON.stringify(`${variant}:p-2`)}, ${JSON.stringify(`${variant}:p-4`)});`,
+		errors: repeat(conflictCn(`${variant}:p-2, ${variant}:p-4`), 2)
+	})),
 	{
 		code:
 			IMPORT_CN + "cn('[&>p]:hover:focus:w-4', '[&>p]:focus:hover:w-8');",

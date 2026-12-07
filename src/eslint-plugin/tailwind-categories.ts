@@ -1972,11 +1972,30 @@ export const normalizePrefix = (option: string | undefined): string => {
 	return `${option}-`;
 };
 
+// The index of the quote closing the string `text` opens at `start`, past any
+// escaped character, or the text's end when the string is left open.
+const skipQuoted = (text: string, start: number): number => {
+	const quote = text.charAt(start);
+	let index = start + 1;
+
+	while (index < text.length && text.charAt(index) !== quote) {
+		if (text.charAt(index) === '\\') {
+			index += 1;
+		}
+
+		index += 1;
+	}
+
+	return index;
+};
+
 // Splits `text` on `separator` characters that sit outside square brackets or
 // parens, so arbitrary values keep their content intact as a single segment —
 // `[calc(100%-2rem)]` isn't split on its inner dash, `[url(data:image/png)]`
 // isn't split on its inner colon, and a Tailwind v4 CSS-variable shorthand
-// like `w-(--my-var)` isn't split on the dash inside the variable name.
+// like `w-(--my-var)` isn't split on the dash inside the variable name. A
+// bracket in a quoted string or escaped with `\` counts for none, and a
+// closing one with none open is passed over.
 const splitOutsideBrackets = (text: string, separator: string): Segments => {
 	// Starts as the whole text; each top-level separator cuts the last segment
 	// in two.
@@ -1987,9 +2006,13 @@ const splitOutsideBrackets = (text: string, separator: string): Segments => {
 	for (let index = 0; index < text.length; index += 1) {
 		const char = text.charAt(index);
 
-		if (char === '[' || char === '(') {
+		if (char === '\\') {
+			index += 1;
+		} else if (char === "'" || char === '"') {
+			index = skipQuoted(text, index);
+		} else if (char === '[' || char === '(') {
 			depth += 1;
-		} else if (char === ']' || char === ')') {
+		} else if ((char === ']' || char === ')') && depth > 0) {
 			depth -= 1;
 		} else if (char === separator && depth === 0) {
 			segments[segments.length - 1] = text.slice(start, index);
