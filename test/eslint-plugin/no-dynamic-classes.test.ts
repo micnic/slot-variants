@@ -1,6 +1,6 @@
 import t from 'tap';
 import { rules } from '../../src/eslint-plugin.ts';
-import { IMPORT, IMPORT_CN, tester, tsTester } from './helpers.ts';
+import { IMPORT, IMPORT_CN, tester, tsTester, vueTester } from './helpers.ts';
 import {
 	NO_DYNAMIC_CLASSES_INVALID,
 	NO_DYNAMIC_CLASSES_VALID
@@ -54,6 +54,30 @@ t.test('no-dynamic-classes reports an ambient destructured name', (t) => {
 						IMPORT_CN +
 						"declare const { header }: { header: string };\ncn(header, 'p-4');",
 					filename: 'test.ts',
+					errors: [{ messageId: 'dynamic' }]
+				}
+			]
+		});
+	}, 'rule tester passes');
+	t.end();
+});
+// A Vue template reads a `computed` without `.value`, the script reads it with.
+t.test('no-dynamic-classes reads a Vue computed in cn()', (t) => {
+	const script =
+		"<script setup>import { computed } from 'vue';\nimport { sv, cn } from 'slot-variants';\nconst button = sv({ base: 'p-2', variants: {} });\nconst cls = computed(() => button());";
+
+	t.doesNotThrow(() => {
+		vueTester.run('no-dynamic-classes', rules['no-dynamic-classes'], {
+			valid: [
+				{
+					code: `${script}\nconst x = cn(cls.value, 'p-4');</script>\n<template><div :class="cn(cls, 'p-4')">a</div></template>`,
+					filename: 'a.vue'
+				}
+			],
+			invalid: [
+				{
+					code: `${script}\nconst x = cn(cls, 'p-4');</script>\n<template><div>a</div></template>`,
+					filename: 'a.vue',
 					errors: [{ messageId: 'dynamic' }]
 				}
 			]

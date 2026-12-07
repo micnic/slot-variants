@@ -111,26 +111,27 @@ const checkClassValueIsStatic = (
 	node: Node,
 	options: StaticClassValueOptions
 ) => {
-	node = resolveStaticValue(node, context.sourceCode);
+	const resolved = resolveStaticValue(node, context.sourceCode);
 
-	if (isStaticStringNode(node)) {
+	if (isStaticStringNode(resolved)) {
 		return;
 	}
 
-	if (options.cnStyle && checkCnStyleClassValue(context, node, options)) {
+	if (options.cnStyle && checkCnStyleClassValue(context, resolved, options)) {
 		return;
 	}
 
-	if (node.type === 'ArrayExpression') {
-		checkArrayClassValue(context, node, options);
+	if (resolved.type === 'ArrayExpression') {
+		checkArrayClassValue(context, resolved, options);
 		return;
 	}
 
+	// Read where it is written: a Vue template reads a `computed` bare
 	if (options.isStyled?.(node) === true) {
 		return;
 	}
 
-	reportDynamic(context, node);
+	reportDynamic(context, resolved);
 };
 
 const checkConfigClassValueIsStatic = (
