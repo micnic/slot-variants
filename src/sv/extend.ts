@@ -38,6 +38,9 @@ type LayerValue =
 
 type LayerRecord = { readonly [key: string]: LayerValue };
 
+// A parent's layer with its shape, worked out once to compare it by.
+type ShapedLayer = { readonly config: RawConfig; readonly shape: LayerRecord };
+
 // A map of class values at any depth, read for the keys it names.
 type KeyTree = ConfigClassValue | number | boolean | KeyTreeRecord;
 
@@ -500,19 +503,24 @@ const toTwinLayer = (layer: RawConfig): RawConfig => {
  * the same shape.
  */
 const toAddedLayers = (
-	layer: RawConfig,
-	seen: readonly RawConfig[]
+	{ config, shape }: ShapedLayer,
+	seen: readonly ShapedLayer[]
 ): RawConfig[] => {
-	if (seen.some((known) => isSameValue(known, layer))) {
+	if (seen.some((known) => isSameValue(known.config, config))) {
 		return [];
 	}
 
-	if (seen.some((known) => isSameValue(toShape(known), toShape(layer)))) {
-		return [toTwinLayer(layer)];
+	if (seen.some((known) => isSameValue(known.shape, shape))) {
+		return [toTwinLayer(config)];
 	}
 
-	return [layer];
+	return [config];
 };
+
+const toShapedLayer = (config: RawConfig): ShapedLayer => ({
+	config,
+	shape: toShape(config)
+});
 
 /**
  * The layers of the components a config extends, left to right: an ancestor
@@ -522,12 +530,19 @@ const toAddedLayers = (
  * or values still adds those; a parent's own layers are all kept.
  */
 export const getParentLayers = (extend: ExtendInput): RawConfig[] => {
+	const parents = toParentList(extend);
+
+	// A lone parent has no earlier one to compare with, so skip the shapes
+	if (parents.length === 1) {
+		return parents.flatMap((parent) => getLayers(parent));
+	}
+
 	const layers: RawConfig[] = [];
 	// The layers as the earlier parents hold them, which a twin's aren't
-	const seen: RawConfig[] = [];
+	const seen: ShapedLayer[] = [];
 
-	for (const parent of toParentList(extend)) {
-		const parentLayers = getLayers(parent);
+	for (const parent of parents) {
+		const parentLayers = getLayers(parent).map(toShapedLayer);
 
 		// Added before any is seen, so only earlier parents are compared
 		layers.push(
