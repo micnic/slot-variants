@@ -11,6 +11,7 @@ import type {
 	Program,
 	VariableDeclarator
 } from 'estree';
+import { getOrCreate } from '../map-utils.ts';
 import type { Component } from './components.ts';
 import { getKeyName } from './config-keys.ts';
 import {
@@ -691,6 +692,9 @@ export const createForwardingScan = (
 	const pending: PendingPosition[] = [];
 	// The class props each read made up for a spread of the props stands for.
 	const spreadReads = new WeakMap<Node, ReadonlySet<string>>();
+	// The class props each object spread into an element's attributes passes,
+	// read once for the attributes after it and once to visit them.
+	const spreadClasses = new WeakMap<Node, ReadonlyMap<string, Node>>();
 	// The props a Vue `<script setup>` declares, which its template reads by
 	// name.
 	let templateProps: PropsObject | null = null;
@@ -1903,15 +1907,20 @@ export const createForwardingScan = (
 		return classes;
 	};
 
+	// The class props an object spread into an element's attributes passes.
+	const readAttributeSpreadClasses = (
+		argument: Node
+	): ReadonlyMap<string, Node> =>
+		getOrCreate(spreadClasses, argument, () =>
+			readSpreadClasses(argument, CLASS_ATTRIBUTES)
+		);
+
 	// The props a JSX attribute sets: its own, or the classes a spread passes.
 	const getJsxSetNames = (
 		attribute: JsxOpeningElement['attributes'][number]
 	): Iterable<string> => {
 		if (attribute.type === 'JSXSpreadAttribute') {
-			return readSpreadClasses(
-				attribute.argument,
-				CLASS_ATTRIBUTES
-			).keys();
+			return readAttributeSpreadClasses(attribute.argument).keys();
 		}
 
 		const name = getJsxAttributeName(attribute);
@@ -1927,10 +1936,7 @@ export const createForwardingScan = (
 		attribute: SvelteStartTag['attributes'][number]
 	): Iterable<string> => {
 		if (attribute.type === 'SvelteSpreadAttribute') {
-			return readSpreadClasses(
-				attribute.argument,
-				CLASS_ATTRIBUTES
-			).keys();
+			return readAttributeSpreadClasses(attribute.argument).keys();
 		}
 
 		if (
@@ -1950,10 +1956,7 @@ export const createForwardingScan = (
 		replaced: ReadonlySet<string>,
 		site: (prop: string) => ComponentSite | null
 	) => {
-		for (const [prop, value] of readSpreadClasses(
-			argument,
-			CLASS_ATTRIBUTES
-		)) {
+		for (const [prop, value] of readAttributeSpreadClasses(argument)) {
 			if (!replaced.has(prop)) {
 				deferParts(site(prop), (parts) => {
 					collectParts(value, ctx, parts);
