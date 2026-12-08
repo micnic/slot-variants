@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, resolve } from 'node:path';
-import type { Linter, Rule } from 'eslint';
+import type { Linter, Rule, SourceCode } from 'eslint';
 import type { Node } from 'estree';
 import { getOrCreate } from '../map-utils.ts';
 import type { ImportedFactory } from './call-matching.ts';
@@ -161,9 +161,11 @@ const loadingModules = new Set<string>();
 // kept.
 const cutShortModules = new Set<string>();
 
-// One context per rule context, so everything a rule resolves for a file
-// collects its dependencies in the same place.
-const moduleContexts = new WeakMap<Rule.RuleContext, ModuleContext>();
+// One context per linted file and set of aliases, shared by every rule, so
+// whatever any rule resolves for the file collects its dependencies in the same
+// place: a rule reading another's cached outcome then still caches the file
+// with every module that outcome read.
+const moduleContexts = new WeakMap<SourceCode, Map<string, ModuleContext>>();
 
 // The context of the module analysis under way, read by the rules a nested
 // lint run creates. ESLint copies `languageOptions` for each run, so the
@@ -289,22 +291,26 @@ export const getModuleContext = (
 		return nestedContext;
 	}
 
-	return getOrCreate(moduleContexts, context, () => {
-		const aliases = buildAliasMap(
-			alias ?? readAliasSetting(context.settings),
-			context.cwd
-		);
+	const aliases = buildAliasMap(
+		alias ?? readAliasSetting(context.settings),
+		context.cwd
+	);
+	const aliasKey = JSON.stringify([...aliases]);
+	const contexts = getOrCreate(
+		moduleContexts,
+		context.sourceCode,
+		() => new Map<string, ModuleContext>()
+	);
 
-		return {
-			scan,
-			aliases,
-			aliasKey: JSON.stringify([...aliases]),
-			cwd: context.cwd,
-			languageOptions: context.languageOptions,
-			dependencies: createDependencies(),
-			isMarkup: !isScriptPath(context.filename)
-		};
-	});
+	return getOrCreate(contexts, aliasKey, () => ({
+		scan,
+		aliases,
+		aliasKey,
+		cwd: context.cwd,
+		languageOptions: context.languageOptions,
+		dependencies: createDependencies(),
+		isMarkup: !isScriptPath(context.filename)
+	}));
 };
 
 // The step for the `createSV()` factory `node` is, read through `const`

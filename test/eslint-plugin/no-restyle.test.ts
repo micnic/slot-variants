@@ -818,13 +818,13 @@ export function Button({ className }) {
 }
 `;
 
-const createJsxLinter = (rules: Linter.RulesRecord) =>
+const createJsxLinter = (rules: Linter.RulesRecord, slotVariants = plugin) =>
 	new ESLint({
 		cwd: fixtureDir,
 		overrideConfigFile: true,
 		overrideConfig: {
 			files: ['**/*.jsx'],
-			plugins: { 'slot-variants': plugin },
+			plugins: { 'slot-variants': slotVariants },
 			rules,
 			languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } }
 		}
@@ -878,6 +878,58 @@ t.test('no-restyle reads a module again when its imports change', async (t) => {
 	fs.rmSync(factory);
 	t.same(await lintPage(), [], 'the import is gone');
 });
+
+// A linted file is cached with every module any rule's resolution read, even
+// one another rule classified first, so it's read again when that changes.
+t.test(
+	'no-restyle reads a linted module again when a factory another rule read changes',
+	async (t) => {
+		const factory = writeFixture(
+			'linted/sv.js',
+			`${IMPORT_CREATE_SV}export const mk = createSV({ base: 'p-2' });\n`
+		);
+		const button = writeFixture(
+			'linted/button.jsx',
+			`import { mk } from './sv.js';\nconst button = mk({ variants: {} });
+
+			export function Button({ className }) {
+				return <i className={button({ class: className })} />;
+			}
+			`
+		);
+		// A fresh plugin, so earlier tests leave its cache room for the file
+		const { fresh, reads } = await importCountingReads(t);
+		const eslint = createJsxLinter(
+			{
+				'slot-variants/no-conflicting-classes': 2,
+				'slot-variants/no-restyle': 2
+			},
+			fresh.default
+		);
+		const lintPage = () =>
+			lintJsxPage(
+				eslint,
+				'import { Button } from \'./linted/button.jsx\';\n<Button className="p-4" />;'
+			);
+
+		await eslint.lintFiles([button]);
+		t.same(
+			await lintPage(),
+			['slot-variants/no-restyle'],
+			'the factory base conflicts'
+		);
+		t.equal(reads.get(button), 1, 'the page reads the cached file');
+
+		const later = new Date(Date.now() + 60_000);
+
+		writeFixture(
+			'linted/sv.js',
+			`${IMPORT_CREATE_SV}export const mk = createSV({ base: 'm-1' });\n`
+		);
+		fs.utimesSync(factory, later, later);
+		t.same(await lintPage(), [], 'the changed factory base does not');
+	}
+);
 
 // So it is when a file its imports resolve to appears: one that led nowhere
 // finds it, and one a closer match now shadows leads there instead.

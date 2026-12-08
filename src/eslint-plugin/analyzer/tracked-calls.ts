@@ -53,9 +53,9 @@ type MatchedCalls = WeakMap<CallExpression, CallMatch | null>;
 const TRACKED_EXPORTS = new Set(['sv', 'cn', 'createSV']);
 
 // Every rule classifies every call of a file, and the outcome depends only on
-// the file's AST and scopes, which the rules share, so it is worked out once.
-// A rule resolving imports with aliases of its own keeps a cache of its own.
-const matchedCalls: MatchedCalls = new WeakMap();
+// the file's AST and scopes, which the rules share, and on the aliases imports
+// are followed with, so it is worked out once per module context.
+const matchedCalls = new WeakMap<ModuleContext, MatchedCalls>();
 
 // A tracked-name identifier could still be a local binding that shadows the
 // import (e.g. a function parameter named `cn`), so confirm it resolves to
@@ -353,12 +353,8 @@ export const createTrackedCallResolver = (
 ): StyledContext => {
 	const imports = collectImportDeclarations(context.sourceCode.ast);
 	const names = collectTrackedNames(imports);
-	let cache = matchedCalls;
-
-	if (alias !== undefined) {
-		cache = new WeakMap();
-	}
-
+	const moduleContext = getModuleContext(context, scan, alias);
+	const cache = getOrCreate(matchedCalls, moduleContext, () => new WeakMap());
 	const ctx = createStyledContext(context.sourceCode, (node) => {
 		if (imports.length === 0) {
 			return null;
@@ -372,7 +368,7 @@ export const createTrackedCallResolver = (
 		names,
 		ctx,
 		filename: context.physicalFilename,
-		moduleContext: getModuleContext(context, scan, alias),
+		moduleContext,
 		factories: new Map()
 	};
 
