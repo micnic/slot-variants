@@ -69,8 +69,9 @@ export type InternalStyles = {
 	slotNames: ReadonlySet<string>;
 	defaults: VariantMatchers;
 	presets: ReadonlyMap<string, PresetValues>;
-	// Whether a parent in `extend` that can't be read may add presets.
-	openPresets: boolean;
+	// Whether a parent in `extend` can't be read, so it may add presets and
+	// slots.
+	openParents: boolean;
 	// The variants a call leaves unset unless it passes them.
 	optional: ReadonlySet<string>;
 	// The variants given a default, null when that can't be read in full.
@@ -104,7 +105,7 @@ type Inherited = { slots: ReadonlySet<string>; groups: GroupSlots };
 // variants it leaves unset unless it passes them.
 type CallOptions = Pick<
 	InternalStyles,
-	'defaults' | 'presets' | 'openPresets' | 'optional'
+	'defaults' | 'presets' | 'openParents' | 'optional'
 >;
 
 /**
@@ -394,7 +395,7 @@ const buildStyles = (
 		slotNames,
 		defaults: readMatchers(getProperties(defaults), sourceCode),
 		presets,
-		openPresets: false,
+		openParents: false,
 		optional: readOptionalVariants(config, defaulted, sourceCode),
 		defaulted,
 		groupSlots: joinLists([
@@ -441,12 +442,12 @@ const readPropMatchers = (
 // that can't be read may give it some.
 const readPresetMatchers = (
 	preset: Node | undefined,
-	{ presets, openPresets }: CallOptions,
+	{ presets, openParents }: CallOptions,
 	ctx: StyledContext
 ): PresetValues => {
 	if (
 		preset === undefined ||
-		(presets.size === 0 && !openPresets) ||
+		(presets.size === 0 && !openParents) ||
 		isUndefinedValue(ctx.resolve(preset))
 	) {
 		return NO_PRESET;
@@ -1070,7 +1071,7 @@ const mergeStyles = (
 		slotNames: own.slotNames,
 		defaults: new Map(all.flatMap((styles) => [...styles.defaults])),
 		presets: mergePresets(all, complete),
-		openPresets: !complete || parents.some((styles) => styles.openPresets),
+		openParents: !complete || parents.some((styles) => styles.openParents),
 		optional: mergeOptional(all, defaulted),
 		defaulted,
 		groupSlots: own.groupSlots,
@@ -1494,7 +1495,7 @@ const buildLiteralStyles = (entries: ReadonlyArray<Entry>): InternalStyles => ({
 	slotNames: EMPTY_SLOT_NAMES,
 	defaults: EMPTY_MATCHERS,
 	presets: NO_PRESETS,
-	openPresets: false,
+	openParents: false,
 	optional: NO_KEYS,
 	defaulted: NO_KEYS,
 	groupSlots: EMPTY_GROUPS,

@@ -12,17 +12,20 @@ import {
 } from '../analyzer/shared-tokens.ts';
 import {
 	getCallFactory,
+	getCallStyles,
 	mayInheritKey,
 	type StyledContext
 } from '../analyzer/styled-values.ts';
 import { createTrackedCallListeners } from '../analyzer/call-listeners.ts';
 
-const SHARED_CONFIG_CALL: SharedTokensCall = {
+// What a call reads from its factory, the same for every call of a config.
+type FactoryReads = Omit<SharedTokensCall, 'extended' | 'slotNames'>;
+
+const SHARED_CONFIG_CALL: FactoryReads = {
 	canCreateBase: false,
 	leadingArg: null,
 	inheritsPostProcess: true,
-	inheritsRequiresAll: false,
-	extended: false
+	inheritsRequiresAll: false
 };
 
 // A call through a `createSV()`-derived function takes the factory's `base`
@@ -41,9 +44,10 @@ const getSharedTokensCall = (
 	config: ObjectExpression
 ): SharedTokensCall => {
 	const extended = isExtendedInFile(node, ctx.sourceCode);
+	const { slotNames } = getCallStyles(node, config, call.args, ctx).styles;
 
 	if (isSharedConfig(ctx.sourceCode, config, node)) {
-		return { ...SHARED_CONFIG_CALL, extended };
+		return { ...SHARED_CONFIG_CALL, extended, slotNames };
 	}
 
 	const { defaultKeys, requiresAll } = getCallFactory(node, ctx);
@@ -58,7 +62,8 @@ const getSharedTokensCall = (
 		leadingArg,
 		inheritsPostProcess: mayInheritKey(defaultKeys, 'postProcess'),
 		inheritsRequiresAll: requiresAll,
-		extended
+		extended,
+		slotNames
 	};
 };
 

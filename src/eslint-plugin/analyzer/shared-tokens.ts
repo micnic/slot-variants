@@ -18,7 +18,6 @@ import {
 	collectSlotKeyedProperties,
 	getClassValue,
 	getConfigRecord,
-	getConfigSlotNames,
 	getConfigProperties,
 	getStrictProperties
 } from './properties.ts';
@@ -79,6 +78,9 @@ export type SharedTokensCall = {
 	// True where another config in the file names the call's result in its
 	// `extend`.
 	extended: boolean;
+	// The names a slot object of the config may be keyed by, its parents' in
+	// `extend` included.
+	slotNames: ReadonlySet<string>;
 };
 
 // A `base` property to create, as text inserted ahead of the config's first
@@ -879,12 +881,12 @@ export const analyzeSharedTokens = (
 		leadingArg,
 		inheritsPostProcess,
 		inheritsRequiresAll,
-		extended
+		extended,
+		slotNames
 	}: SharedTokensCall
 ) => {
 	const { sourceCode } = context;
 	const config = getConfigProperties(configNode, sourceCode);
-	const slotNames = getConfigSlotNames(config, sourceCode);
 	const variantsMap = getConfigRecord(config, 'variants', sourceCode);
 	// A spread or computed key may override whatever a fix would edit or
 	// create, so such a config's findings are reported without a fix.

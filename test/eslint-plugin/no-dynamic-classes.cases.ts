@@ -7,6 +7,12 @@ import {
 } from './helpers.ts';
 
 export const NO_DYNAMIC_CLASSES_VALID = [
+	// A slot object may name the slots and groups of a parent in `extend`.
+	IMPORT +
+		"const p = sv({ slots: { header: 'x' }, groups: { g: ['header'] } });\nsv({ extend: [p], variants: { a: { b: { header: 'y' }, c: { g: 'z' } } }, compoundVariants: [{ a: 'b', c: 'd', class: { header: 'w' } }] });",
+	// A parent that can't be read may give the config any slot.
+	IMPORT +
+		"import Parent from './parent';\nsv({ extend: Parent, variants: { a: { b: { header: 'y' } } } });",
 	// A result held in a Solid `createMemo` is read through its accessor.
 	"import { sv, cn } from 'slot-variants';\nimport { createMemo } from 'solid-js';\nconst card = sv({ slots: { head: 'px-4' } });\nconst classes = createMemo(() => card());\ncn(classes().head, 'px-8');",
 	// A config declaring only the `base` slot, or no slots, still takes slot
@@ -280,6 +286,14 @@ export const NO_DYNAMIC_CLASSES_VALID = [
 ];
 
 export const NO_DYNAMIC_CLASSES_INVALID = [
+	{
+		// Under a parent that can't be read, a value with no keys is still
+		// no slot object.
+		code:
+			IMPORT +
+			"import Parent from './parent';\nsv({ extend: Parent, variants: { a: { b: 'y', c: {} } } });",
+		errors: [{ messageId: 'dynamic', column: 50 }]
+	},
 	{
 		// A config class array is flat, through a `const` binding too.
 		code:

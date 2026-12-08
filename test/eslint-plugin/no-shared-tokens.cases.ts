@@ -1485,6 +1485,16 @@ export const NO_SHARED_TOKENS_INVALID = [
 		)
 	})),
 	{
+		// A slot of a parent in `extend` is a slot of the config too: the
+		// tokens shared there are reported, without a `slots` entry to lift
+		// them into.
+		code:
+			IMPORT +
+			"const p = sv({ slots: { header: 'x' } });\nsv({ extend: p, variants: { size: { sm: { header: 'r p-1' }, lg: { header: 'r p-2' } } }, requiredVariants: ['size'] });",
+		output: null,
+		errors: repeat(shared('r', 'size', 'header'), 2)
+	},
+	{
 		// Read anywhere but in an `extend`, the component is fixed as usual.
 		code:
 			IMPORT +

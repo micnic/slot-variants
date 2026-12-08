@@ -1,7 +1,10 @@
 import type { Rule } from 'eslint';
 import { docsUrl } from '../analyzer/config-keys.ts';
 import { checkCnArguments, checkSvConfig } from '../analyzer/static-values.ts';
-import { resolveStyledClasses } from '../analyzer/styled-values.ts';
+import {
+	getCallStyles,
+	resolveStyledClasses
+} from '../analyzer/styled-values.ts';
 import { createTrackedCallListeners } from '../analyzer/call-listeners.ts';
 
 /**
@@ -37,7 +40,7 @@ export const noDynamicClasses: Rule.RuleModule = {
 		}
 	},
 	create(context) {
-		return createTrackedCallListeners(context, (_node, call, ctx) => {
+		return createTrackedCallListeners(context, (node, call, ctx) => {
 			checkCnArguments(
 				context,
 				call.args,
@@ -45,7 +48,20 @@ export const noDynamicClasses: Rule.RuleModule = {
 			);
 
 			if (call.config) {
-				checkSvConfig(context, call.config);
+				const { styles } = getCallStyles(
+					node,
+					call.config,
+					call.args,
+					ctx
+				);
+				let slotNames: ReadonlySet<string> | null = styles.slotNames;
+
+				// A parent that can't be read may give the config any slot
+				if (styles.openParents) {
+					slotNames = null;
+				}
+
+				checkSvConfig(context, call.config, slotNames);
 			}
 		});
 	}

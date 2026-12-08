@@ -11,8 +11,8 @@ import { getKeyName } from './config-keys.ts';
 import { resolveEnteredValue, resolveStaticValue } from './const-bindings.ts';
 import {
 	collectSlotKeyedProperties,
-	getConfigSlotNames,
-	getConfigProperties
+	getConfigProperties,
+	getStrictProperties
 } from './properties.ts';
 import {
 	isSkippedClassValue,
@@ -32,6 +32,10 @@ type StaticClassValueOptions = {
 };
 
 type PropertyVisitor = (prop: Property) => void;
+
+// The names a slot object of the config may be keyed by, or null when a parent
+// that can't be read may give it any.
+type SlotNames = ReadonlySet<string> | null;
 
 const CONFIG_CLASS_VALUE: StaticClassValueOptions = { cnStyle: false };
 
@@ -236,15 +240,34 @@ const forEachResolvedElement = (
 	);
 };
 
+// A slot-keyed record's values, keyed by the config's slot names, or by any
+// static keys when those can't all be read; null for anything else.
+const readSlotKeyed = (
+	node: Node,
+	slotNames: SlotNames
+): ReadonlyMap<string, Node> | null => {
+	if (slotNames !== null) {
+		return collectSlotKeyedProperties(node, slotNames);
+	}
+
+	const properties = getStrictProperties(node);
+
+	if (properties === null || properties.size === 0) {
+		return null;
+	}
+
+	return properties;
+};
+
 // A slot-keyed record holds one class value per slot; anything else is a plain
 // class value.
 const checkVariantBranchValue = (
 	context: Rule.RuleContext,
 	raw: Node,
-	slotNames: ReadonlySet<string>
+	slotNames: SlotNames
 ) => {
 	const node = resolveStaticValue(raw, context.sourceCode);
-	const slotKeyed = collectSlotKeyedProperties(node, slotNames);
+	const slotKeyed = readSlotKeyed(node, slotNames);
 
 	if (slotKeyed) {
 		for (const value of slotKeyed.values()) {
@@ -259,7 +282,7 @@ const checkVariantBranchValue = (
 const checkVariantDefinition = (
 	context: Rule.RuleContext,
 	raw: Node,
-	slotNames: ReadonlySet<string>
+	slotNames: SlotNames
 ) => {
 	const node = resolveStaticValue(raw, context.sourceCode);
 
@@ -279,7 +302,7 @@ const checkCompoundEntryProperty = (
 	context: Rule.RuleContext,
 	prop: Property,
 	hasSlotsKey: boolean,
-	slotNames: ReadonlySet<string>
+	slotNames: SlotNames
 ) => {
 	const key = getKeyName(prop);
 
@@ -309,7 +332,7 @@ const checkCompoundEntries = (
 	context: Rule.RuleContext,
 	raw: Node,
 	hasSlotsKey: boolean,
-	slotNames: ReadonlySet<string>
+	slotNames: SlotNames
 ) => {
 	forEachResolvedElement(context, raw, (element) => {
 		forEachResolvedProperty(context, element, (prop) => {
@@ -321,7 +344,7 @@ const checkCompoundEntries = (
 const checkSvConfigProperty = (
 	context: Rule.RuleContext,
 	prop: Property,
-	slotNames: ReadonlySet<string>
+	slotNames: SlotNames
 ) => {
 	// A key left `undefined` is one the config doesn't set.
 	if (isUndefinedValue(resolveStaticValue(prop.value, context.sourceCode))) {
@@ -359,14 +382,18 @@ const checkSvConfigProperty = (
 	}
 };
 
+/**
+ * Checks a config's class values. `slotNames` are the names its slot objects
+ * may be keyed by, those of its parents in `extend` included, or null when a
+ * parent that can't be read may add any.
+ */
 export const checkSvConfig = (
 	context: Rule.RuleContext,
-	configNode: ObjectExpression
+	configNode: ObjectExpression,
+	slotNames: SlotNames
 ) => {
-	const { sourceCode } = context;
-	const properties = getConfigProperties(configNode, sourceCode);
+	const properties = getConfigProperties(configNode, context.sourceCode);
 	const effective = new Set(properties.values());
-	const slotNames = getConfigSlotNames(properties, sourceCode);
 	// A spread object's key that a later one overrides is never read.
 	const visit: PropertyVisitor = (prop) => {
 		if (effective.has(prop.value)) {
