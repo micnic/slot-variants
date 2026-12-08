@@ -1,6 +1,6 @@
 import t from 'tap';
 import { rules } from '../../src/eslint-plugin.ts';
-import { IMPORT, tester, tsTester } from './helpers.ts';
+import { IMPORT, repeat, tester, tsTester } from './helpers.ts';
 import {
 	NO_SHARED_TOKENS_INVALID,
 	NO_SHARED_TOKENS_VALID
@@ -40,6 +40,41 @@ t.test('no-shared-tokens removes a wrapped compound entry whole', (t) => {
 					filename: 'test.ts',
 					output: `${IMPORT}sv({ variants: ${lift}, compoundVariants: [${kept}] });`,
 					errors: [{ messageId: 'singleKeyCompound' }]
+				}
+			]
+		});
+	}, 'rule tester passes');
+	t.end();
+});
+
+// A component named in an `extend` through a type-only wrapper is extended
+// too, whatever else reads it, a JSX tag included.
+t.test('no-shared-tokens reads an extend through type-only wrappers', (t) => {
+	const parent = (base: string, sm: string, lg: string) =>
+		`sv({ ${base}variants: { size: { sm: '${sm}', lg: '${lg}' } }, requiredVariants: ['size'] })`;
+	const rest =
+		'\nconst el = <P />;\nsv({ extend: [P as Parent], variants: {} });';
+
+	t.doesNotThrow(() => {
+		tsTester.run('no-shared-tokens', rules['no-shared-tokens'], {
+			valid: [],
+			invalid: [
+				{
+					code: `${IMPORT}const P = ${parent('', 'x a', 'x b')};${rest}`,
+					filename: 'test.tsx',
+					output: null,
+					errors: repeat(
+						{
+							messageId: 'shared',
+							suggestions: [
+								{
+									messageId: 'liftSharedExtended',
+									output: `${IMPORT}const P = ${parent("base: 'x', ", 'a', 'b')};${rest}`
+								}
+							]
+						},
+						2
+					)
 				}
 			]
 		});

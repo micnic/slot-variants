@@ -76,6 +76,9 @@ export type SharedTokensCall = {
 	// True where the `createSV()` factory makes every variant required, unless
 	// the config sets its own `requiredVariants`.
 	inheritsRequiresAll: boolean;
+	// True where another config in the file names the call's result in its
+	// `extend`.
+	extended: boolean;
 };
 
 // A `base` property to create, as text inserted ahead of the config's first
@@ -104,6 +107,9 @@ type SharedTokensScope = {
 	// True where a parent in `extend` may add values to a variant, which a
 	// lift would then also reach.
 	inherits: boolean;
+	// True where a config extending this one may add values to a variant, or
+	// let it be `null`, which a lift would then also reach.
+	extended: boolean;
 };
 
 // What a single-key compound fix needs from the config's scope.
@@ -374,13 +380,14 @@ const applySharedTokensFixPlan = (
 // one doesn't — `null` skips the default, and the lifted tokens would then
 // apply where they didn't before — so the lift is only offered as a
 // suggestion. So is a lift in a config extending others, whose values of the
-// variant it can't see.
+// variant it can't see, or one others in the file extend, which may add values
+// or a default of their own.
 const getSharedTokensRemedy = (
 	plan: SharedTokensFixPlan | null,
 	coverage: VariantCoverage,
 	variantKey: string,
 	slot: string,
-	{ suggestOnly, inherits }: SharedTokensScope
+	{ suggestOnly, inherits, extended }: SharedTokensScope
 ): EntryRemedy => {
 	if (plan === null) {
 		return {};
@@ -389,6 +396,10 @@ const getSharedTokensRemedy = (
 	const fix: Rule.ReportFixer = (fixer) =>
 		applySharedTokensFixPlan(fixer, plan);
 	const data = { variant: variantKey, slot };
+
+	if (extended) {
+		return { suggest: [{ messageId: 'liftSharedExtended', data, fix }] };
+	}
 
 	// Both caveats hold for a defaulted variant of a config extending others
 	if (coverage === 'default' && inherits) {
@@ -867,7 +878,8 @@ export const analyzeSharedTokens = (
 		canCreateBase,
 		leadingArg,
 		inheritsPostProcess,
-		inheritsRequiresAll
+		inheritsRequiresAll,
+		extended
 	}: SharedTokensCall
 ) => {
 	const { sourceCode } = context;
@@ -894,6 +906,7 @@ export const analyzeSharedTokens = (
 	const suggestOnly =
 		inheritsPostProcess ||
 		inherits ||
+		extended ||
 		isDefinedValue(config.get('postProcess'), sourceCode);
 
 	const compoundScope: CompoundScope = { canEdit, suggestOnly };
@@ -990,7 +1003,14 @@ export const analyzeSharedTokens = (
 		sourceCode,
 		inheritsRequiresAll
 	);
-	const scope = { slotNames, getTarget, canEdit, suggestOnly, inherits };
+	const scope = {
+		slotNames,
+		getTarget,
+		canEdit,
+		suggestOnly,
+		inherits,
+		extended
+	};
 
 	for (const [variantKey, variantValue] of variantsMap) {
 		const coverage = coverageByVariant.get(variantKey);

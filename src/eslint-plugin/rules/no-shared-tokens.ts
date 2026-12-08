@@ -2,7 +2,10 @@ import type { Rule } from 'eslint';
 import type { CallExpression, ObjectExpression } from 'estree';
 import { type CallMatch, isLastArgument } from '../analyzer/call-matching.ts';
 import { docsUrl } from '../analyzer/config-keys.ts';
-import { isSharedConfig } from '../analyzer/const-bindings.ts';
+import {
+	isExtendedInFile,
+	isSharedConfig
+} from '../analyzer/const-bindings.ts';
 import {
 	analyzeSharedTokens,
 	type SharedTokensCall
@@ -18,7 +21,8 @@ const SHARED_CONFIG_CALL: SharedTokensCall = {
 	canCreateBase: false,
 	leadingArg: null,
 	inheritsPostProcess: true,
-	inheritsRequiresAll: false
+	inheritsRequiresAll: false,
+	extended: false
 };
 
 // A call through a `createSV()`-derived function takes the factory's `base`
@@ -36,8 +40,10 @@ const getSharedTokensCall = (
 	call: CallMatch,
 	config: ObjectExpression
 ): SharedTokensCall => {
+	const extended = isExtendedInFile(node, ctx.sourceCode);
+
 	if (isSharedConfig(ctx.sourceCode, config, node)) {
-		return SHARED_CONFIG_CALL;
+		return { ...SHARED_CONFIG_CALL, extended };
 	}
 
 	const { defaultKeys, requiresAll } = getCallFactory(node, ctx);
@@ -51,7 +57,8 @@ const getSharedTokensCall = (
 		canCreateBase: !mayInheritKey(defaultKeys, 'base'),
 		leadingArg,
 		inheritsPostProcess: mayInheritKey(defaultKeys, 'postProcess'),
-		inheritsRequiresAll: requiresAll
+		inheritsRequiresAll: requiresAll,
+		extended
 	};
 };
 
@@ -70,7 +77,9 @@ const getSharedTokensCall = (
  * under a `postProcess` of the config's own or its `createSV()` factory's: one
  * merging classes keeps the last of two conflicting ones, and the lift moves
  * classes ahead of later variants' ones. The same goes for the single-key
- * compound fix below.
+ * compound fix below, and for a component another config in the file names in
+ * its `extend`: that one may add values to the variant, default it so `null`
+ * skips it, or merge classes in a `postProcess` of its own.
  *
  * A `createSV()` factory's `requiredVariants: true` counts unless the config
  * sets its own.
@@ -125,6 +134,8 @@ export const noSharedTokens: Rule.RuleModule = {
 				'Lift the classes every value of variant "{{variant}}" shares into slot "{{slot}}" (they then also apply to the values of "{{variant}}" a parent in extend adds).',
 			liftSharedDefaultInherited:
 				'Lift the classes every value of variant "{{variant}}" shares into slot "{{slot}}" (they then also apply when "{{variant}}" is passed as null, and to the values of "{{variant}}" a parent in extend adds).',
+			liftSharedExtended:
+				'Lift the classes every value of variant "{{variant}}" shares into slot "{{slot}}" (a component extending this one then also applies them to the values of "{{variant}}" it adds, and when "{{variant}}" is null there).',
 			liftShared:
 				'Lift the classes every value of variant "{{variant}}" shares into slot "{{slot}}" (they then also apply when "{{variant}}" is passed as null).',
 			singleKeyCompound:

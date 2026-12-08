@@ -51,6 +51,10 @@ type TemplateContainer = ParentedNode & {
 	references: ReadonlyArray<TemplateReference>;
 };
 
+// Where a value is written: the node holding it, and the value as written
+// there, with any type-only wrappers and, for an element, its list.
+type ValueHolder = { holder: Node; value: Node; inList: boolean };
+
 // Type-only wrappers (`as`, `satisfies`, `!`, `<T>`, and type arguments given
 // without a call, `sv<T>`), which the TypeScript parser adds and ESTree's own
 // node types don't list, and the optional-chain wrapper around `a?.b` /
@@ -547,3 +551,62 @@ export const isSharedConfig = (
 ): boolean =>
 	!isWithinNode(sourceCode, config, call) &&
 	!call.arguments.some((arg) => readsUnsharedConst(sourceCode, arg, config));
+
+// Where `node` is written, past any type-only wrappers around it and, once, a
+// list holding it.
+const getValueHolder = (node: Node, sourceCode: SourceCode): ValueHolder => {
+	let holder: Node = sourceCode.ast;
+	let value = node;
+	let inList = false;
+
+	for (const ancestor of sourceCode.getAncestors(node).reverse()) {
+		if (isTransparentWrapper(ancestor)) {
+			value = ancestor;
+			continue;
+		}
+
+		if (ancestor.type === 'ArrayExpression' && !inList) {
+			value = ancestor;
+			inList = true;
+			continue;
+		}
+
+		holder = ancestor;
+		break;
+	}
+
+	return { holder, value, inList };
+};
+
+/**
+ * Whether the value of `node` is named as a parent in this file: written as an
+ * `extend` value, alone or in its list, or held in a variable read there,
+ * straight or through other variables.
+ */
+export const isExtendedInFile = (
+	node: Node,
+	sourceCode: SourceCode
+): boolean => {
+	const { holder, value, inList } = getValueHolder(node, sourceCode);
+
+	if (holder.type === 'Property') {
+		return holder.value === value && getKeyName(holder) === 'extend';
+	}
+
+	// A read is never a declarator's name, so one holding it holds it as its
+	// value.
+	if (inList || holder.type !== 'VariableDeclarator') {
+		return false;
+	}
+
+	return sourceCode
+		.getDeclaredVariables(holder)
+		.some((variable) =>
+			variable.references.some(
+				(reference) =>
+					reference.isRead() &&
+					reference.identifier.type === 'Identifier' &&
+					isExtendedInFile(reference.identifier, sourceCode)
+			)
+		);
+};

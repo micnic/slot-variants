@@ -1448,6 +1448,74 @@ export const NO_SHARED_TOKENS_INVALID = [
 			}
 		]
 	},
+	...[
+		'const P = parentConfig;\nsv({ extend: P, variants: { size: { xl: "c" } } });',
+		'const P = parentConfig;\nconst Q = P;\nsv({ extend: [Q], variants: {} });',
+		'const extend = parentConfig;\nsv({ extend, variants: {}, defaultVariants: { size: "sm" } });',
+		'sv({ extend: parentConfig, variants: {} });'
+	].map((code) => ({
+		// A config extending this one in the file may add values to the
+		// variant, or default it so `null` skips it, so the lift is offered
+		// as a suggestion only: through `const` aliases, in a list, as a
+		// shorthand property, and written inline alike.
+		code:
+			IMPORT +
+			code.replace(
+				'parentConfig',
+				"sv({ variants: { size: { sm: 'x a', lg: 'x b' } }, requiredVariants: ['size'] })"
+			),
+		output: null,
+		errors: repeat(
+			{
+				...shared('x', 'size'),
+				suggestions: [
+					{
+						messageId: 'liftSharedExtended',
+						data: { variant: 'size', slot: 'base' },
+						output:
+							IMPORT +
+							code.replace(
+								'parentConfig',
+								"sv({ base: 'x', variants: { size: { sm: 'a', lg: 'b' } }, requiredVariants: ['size'] })"
+							)
+					}
+				]
+			},
+			2
+		)
+	})),
+	{
+		// Read anywhere but in an `extend`, the component is fixed as usual.
+		code:
+			IMPORT +
+			"const P = sv({ variants: { size: { sm: 'x a', lg: 'x b' } }, requiredVariants: ['size'] });\nconst list = [P];\nconst record = { parent: P, [P]: 'y' };\nP({ size: 'sm' });",
+		output:
+			IMPORT +
+			"const P = sv({ base: 'x', variants: { size: { sm: 'a', lg: 'b' } }, requiredVariants: ['size'] });\nconst list = [P];\nconst record = { parent: P, [P]: 'y' };\nP({ size: 'sm' });",
+		errors: repeat(shared('x', 'size'), 2)
+	},
+	{
+		// A config extending this one may merge classes in a `postProcess`
+		// of its own, so the compound's class moves only as a suggestion.
+		code:
+			IMPORT +
+			"const P = sv({ variants: { size: { sm: 'a', lg: 'b' } }, compoundVariants: [{ size: 'sm', class: 'p-2' }] });\nsv({ extend: P, variants: {} });",
+		output: null,
+		errors: [
+			{
+				...singleKeyCompound('compoundVariants', 'size', "'sm'"),
+				suggestions: [
+					{
+						messageId: 'moveCompoundClass',
+						data: { key: 'size' },
+						output:
+							IMPORT +
+							"const P = sv({ variants: { size: { sm: 'a p-2', lg: 'b' } } });\nsv({ extend: P, variants: {} });"
+					}
+				]
+			}
+		]
+	},
 	{
 		// An array matcher element that can't be read may name any value,
 		// so the class can't be moved onto the values the matcher lists.
