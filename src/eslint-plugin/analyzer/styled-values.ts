@@ -98,8 +98,15 @@ type CallStyles = {
 };
 
 // What a config takes from the parents in `extend`: the slot and group names
-// a slot object of it may name, and the slots of each group.
-type Inherited = { slots: ReadonlySet<string>; groups: GroupSlots };
+// a slot object of it may name, the slots of each group, and the presets a
+// compound of it may name.
+type Inherited = {
+	slots: ReadonlySet<string>;
+	groups: GroupSlots;
+	presets: Presets;
+};
+
+type Presets = ReadonlyMap<string, PresetValues>;
 
 // What a call's props are read against: the presets it may name, and the
 // variants it leaves unset unless it passes them.
@@ -226,11 +233,6 @@ const NO_MATCHERS: CallMatchers = {
 
 const EMPTY_GROUPS: GroupSlots = new Map();
 
-const NO_INHERITED: Inherited = {
-	slots: EMPTY_SLOT_NAMES,
-	groups: EMPTY_GROUPS
-};
-
 // Vue's `computed()`, a ref its template reads unwrapped and its script
 // through `.value`.
 const VUE_COMPUTED: ImportSource = {
@@ -244,7 +246,13 @@ const SOLID_MEMO: ImportSource = {
 	exportName: 'createMemo'
 };
 
-const NO_PRESETS: ReadonlyMap<string, PresetValues> = new Map();
+const NO_PRESETS: Presets = new Map();
+
+const NO_INHERITED: Inherited = {
+	slots: EMPTY_SLOT_NAMES,
+	groups: EMPTY_GROUPS,
+	presets: NO_PRESETS
+};
 
 // What a call without a preset gets from one: nothing, known in full.
 const NO_PRESET: PresetValues = { matchers: EMPTY_MATCHERS, complete: true };
@@ -387,7 +395,8 @@ const buildStyles = (
 				config,
 				slotNames,
 				inherited.groups,
-				presets,
+				// A compound may name a parent's preset too
+				mergePresets([inherited.presets, presets], true),
 				args,
 				sourceCode
 			)
@@ -967,17 +976,17 @@ const joinLists = (
 	return joined;
 };
 
-// The presets of each styles, merged as `extend` merges them: a preset both
-// define takes the values of both, the later winning. With a parent that
-// can't be read, any preset may set other values too.
+// Each layer's presets, merged as `extend` merges them: a preset both define
+// takes the values of both, the later winning. With a parent that can't be
+// read, any preset may set other values too.
 const mergePresets = (
-	all: ReadonlyArray<InternalStyles>,
+	all: ReadonlyArray<Presets>,
 	complete: boolean
 ): Map<string, PresetValues> => {
 	const presets = new Map<string, PresetValues>();
 
-	for (const styles of all) {
-		for (const [name, preset] of styles.presets) {
+	for (const layer of all) {
+		for (const [name, preset] of layer) {
 			const inherited = presets.get(name) ?? NO_PRESET;
 
 			presets.set(name, {
@@ -1070,7 +1079,10 @@ const mergeStyles = (
 		// factory's `base` has none.
 		slotNames: own.slotNames,
 		defaults: new Map(all.flatMap((styles) => [...styles.defaults])),
-		presets: mergePresets(all, complete),
+		presets: mergePresets(
+			all.map((styles) => styles.presets),
+			complete
+		),
 		openParents: !complete || parents.some((styles) => styles.openParents),
 		optional: mergeOptional(all, defaulted),
 		defaulted,
@@ -1134,10 +1146,14 @@ const getExtendedStyles = (
 		const parentStyles = resolveParentStyles(extend, ctx, visiting);
 		visiting.delete(call);
 
-		const { parents } = parentStyles;
+		const { parents, complete } = parentStyles;
 		const inherited: Inherited = {
 			slots: new Set(parents.flatMap((styles) => [...styles.slotNames])),
-			groups: joinLists(parents.map((styles) => styles.groupSlots))
+			groups: joinLists(parents.map((styles) => styles.groupSlots)),
+			presets: mergePresets(
+				parents.map((styles) => styles.presets),
+				complete
+			)
 		};
 
 		return withInherited(

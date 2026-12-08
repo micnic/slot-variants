@@ -28,6 +28,12 @@ export const NO_CONFLICTING_DUP_VALID = [
 	// applies with another value of the variant it sets.
 	IMPORT +
 		"sv({ variants: { on: { true: 'gg', false: 'x' } }, presets: { off: { on: false } }, compoundVariants: [{ preset: 'off', class: 'gg' }] });",
+	// A compound may name a preset of a parent in `extend`, merged with the
+	// config's own one of that name.
+	IMPORT +
+		"const P = sv({ variants: { on: { true: 'gg', false: 'x' } }, presets: { off: { on: false } } });\nsv({ extend: P, variants: {}, compoundVariants: [{ preset: 'off', class: 'gg' }] });",
+	IMPORT +
+		"const P = sv({ variants: { on: { true: 'gg', false: 'x' } }, presets: { off: { on: false } } });\nsv({ extend: P, variants: { size: { sm: 'a' } }, presets: { off: { size: 'sm' } }, compoundVariants: [{ preset: 'off', class: 'gg' }] });",
 	// Two presets setting different values of a variant exclude each other.
 	IMPORT +
 		"sv({ variants: { size: { sm: 'a', lg: 'b' } }, presets: { small: { size: 'sm' }, large: { size: 'lg' } }, compoundVariants: [{ preset: 'small', class: 'gg' }, { preset: 'large', class: 'gg' }] });",
@@ -258,6 +264,21 @@ export const NO_CONFLICTING_DUP_INVALID = [
 			IMPORT +
 			"sv({ variants: { on: { true: 'gg', false: 'x' } }, presets: { on: { on: true } }, compoundVariants: [{ preset: 'on', class: 'gg' }] });",
 		errors: repeat(dup('gg'), 2)
+	},
+	{
+		// A parent's preset that sets the value the compound shares a class
+		// with, or one a parent that can't be read may add to. Only the
+		// config's own class is reported.
+		code:
+			IMPORT +
+			"const P = sv({ variants: { on: { true: 'gg', false: 'x' } }, presets: { off: { on: true } } });\nsv({ extend: P, variants: {}, compoundVariants: [{ preset: 'off', class: 'gg' }] });",
+		errors: [dup('gg')]
+	},
+	{
+		code:
+			IMPORT +
+			"import Q from './q';\nconst P = sv({ variants: { on: { true: 'gg', false: 'x' } }, presets: { off: { on: false } } });\nsv({ extend: [P, Q], variants: {}, compoundVariants: [{ preset: 'off', class: 'gg' }] });",
+		errors: [dup('gg')]
 	},
 	{
 		// A preset a spread may add to can set any value, even one it sets
