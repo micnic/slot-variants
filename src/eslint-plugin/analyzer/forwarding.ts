@@ -5,6 +5,7 @@ import type {
 	Identifier,
 	MemberExpression,
 	Node,
+	ObjectExpression,
 	ObjectPattern,
 	Pattern,
 	Program,
@@ -82,6 +83,10 @@ import {
 } from './token-extraction.ts';
 import { createTrackedCallResolver } from './tracked-calls.ts';
 import { readTypedProps } from './typed-props.ts';
+
+// The props an object passes, in the order it sets them: each one's name, null
+// for a computed key, or a spread of something other than an object literal.
+type PropsOrder = Array<string | Node | null>;
 
 // The props a call's spreads of a component's props leave out: the ones in
 // `omits`, and any outside `picks` when every spread holds only picked props.
@@ -511,6 +516,43 @@ const applySitePreset = (
 			matchers.set(variant, values);
 		}
 	}
+};
+
+// Adds the props `object` sets to `order`, as `sv()` reads them: a spread of
+// an object literal as the props it sets, any other spread as itself, and a
+// computed key as one that names no prop.
+const addPropsInOrder = (
+	object: ObjectExpression,
+	ctx: StyledContext,
+	order: PropsOrder
+) => {
+	for (const property of object.properties) {
+		if (property.type === 'Property') {
+			order.push(getKeyName(property));
+			continue;
+		}
+
+		const spread = ctx.resolve(property.argument);
+
+		if (spread.type === 'ObjectExpression') {
+			addPropsInOrder(spread, ctx, order);
+		} else {
+			order.push(property.argument);
+		}
+	}
+};
+
+// The props a call is handed, in the order they're set, when they're written
+// as an object literal.
+const getPropsOrder = (props: Node, ctx: StyledContext): PropsOrder => {
+	const order: PropsOrder = [];
+	const object = ctx.resolve(props);
+
+	if (object.type === 'ObjectExpression') {
+		addPropsInOrder(object, ctx, order);
+	}
+
+	return order;
 };
 
 // Whether a props object holds no prop of the element's under a name: one it
@@ -1578,8 +1620,13 @@ export const createForwardingScan = (
 
 	// A read of the class prop a spread of a component's props carries, made
 	// up to stand for it: `props.class` for `button(props)`. Null for a spread
-	// of anything else, or of props that leave both class props out.
-	const readSpreadClass = (spread: Node): MemberExpression | null => {
+	// of anything else, or of props that leave both class props out or set
+	// both again after the spread (`{ ...props, className: 'x' }`), as listed
+	// in `order`.
+	const readSpreadClass = (
+		spread: Node,
+		order: PropsOrder
+	): MemberExpression | null => {
 		const object = unwrapExpression(spread);
 
 		if (object.type !== 'Identifier') {
@@ -1592,8 +1639,9 @@ export const createForwardingScan = (
 			return null;
 		}
 
+		const setAfter = new Set(order.slice(order.indexOf(spread) + 1));
 		const carried = [...CLASS_ATTRIBUTES].filter(
-			(prop) => !lacksProp(source, prop)
+			(prop) => !lacksProp(source, prop) && !setAfter.has(prop)
 		);
 		const [name] = carried;
 
@@ -1663,12 +1711,14 @@ export const createForwardingScan = (
 				}
 
 				const invocation = resolveInvocation(node, ctx);
+				const [props] = node.arguments;
 
-				if (invocation === null) {
+				// A call passing no props passes no class
+				if (invocation === null || props === undefined) {
 					return;
 				}
 
-				const { value, spreads } = readOverride(node.arguments[0], ctx);
+				const { value, spreads } = readOverride(props, ctx);
 
 				if (value !== null) {
 					forEachOverrideParts(value, invocation, ctx, emit);
@@ -1676,8 +1726,10 @@ export const createForwardingScan = (
 
 				// The class an element passes reaches the call through a
 				// spread of the component's props too
+				const order = getPropsOrder(props, ctx);
+
 				for (const spread of spreads) {
-					const read = readSpreadClass(spread);
+					const read = readSpreadClass(spread, order);
 
 					if (read !== null) {
 						forEachOverrideParts(read, invocation, ctx, emit);

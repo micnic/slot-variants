@@ -81,6 +81,13 @@ const RESTYLE_PRESET_BUTTON = `const button = sv({
 });\n`;
 
 export const RESTYLE_VALID = [
+	// A class prop the call sets after a spread of the props replaces the one
+	// the spread carries, through a spread object literal too; `class` left
+	// `undefined` falls back to the `className` the spread still carries.
+	IMPORT +
+		"const button = sv({ base: 'p-2', variants: {} });\nfunction Btn(props) { return <button className={button({ ...props, className: 'shadow' })} />; }\n<Btn className=\"p-4\" />;",
+	IMPORT +
+		'const button = sv({ base: \'p-2\', variants: {} });\nfunction Btn(props) { return <button className={button({ ...{ ...props }, class: undefined })} />; }\n<Btn class="p-4" />;',
 	// A `createMemo` that isn't Solid's, or whose accessor is passed
 	// arguments, isn't read as the result it computes.
 	IMPORT_SV_CN +
@@ -550,6 +557,14 @@ export const RESTYLE_VUE_VALID = [
 ];
 
 export const RESTYLE_INVALID = [
+	{
+		// A class prop set before a spread of the props is one it replaces,
+		// and `className` set after it leaves the `class` it carries.
+		code:
+			IMPORT +
+			'const button = sv({ base: \'p-2\', variants: {} });\nfunction Btn(props) { return <button className={button({ className: \'shadow\', ...props })} />; }\nfunction Tag(props) { return <i className={button({ ...props, class: undefined })} />; }\n<Btn className="p-4" />;\n<Tag className="p-6" />;',
+		errors: [restyle('p-4', 'p-2'), restyle('p-6', 'p-2')]
+	},
 	{
 		// A spread may pass a `class`, which wins over a written `className`.
 		code:
