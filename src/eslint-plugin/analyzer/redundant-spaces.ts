@@ -1,5 +1,6 @@
 import type { AST, Rule } from 'eslint';
 import type { Node, ObjectExpression, TemplateLiteral } from 'estree';
+import { isClassValueOnly } from './class-positions.ts';
 import { getKeyName } from './config-keys.ts';
 import { resolveStaticValue } from './const-bindings.ts';
 import {
@@ -13,6 +14,7 @@ import {
 } from './literals.ts';
 import { getConfigProperties, getProperties } from './properties.ts';
 import { isStaticTernaryTemplate } from './static-predicates.ts';
+import type { StyledContext } from './styled-values.ts';
 import {
 	forEachCnBranch,
 	forEachCompoundClass,
@@ -20,7 +22,11 @@ import {
 	forEachStringRecordKey
 } from './token-extraction.ts';
 
-type SvConfigValueChecker = (context: Rule.RuleContext, node: Node) => void;
+type SvConfigValueChecker = (
+	context: Rule.RuleContext,
+	ctx: StyledContext,
+	node: Node
+) => void;
 
 // A quasi's text range inside its delimiters, and the text it should hold.
 type QuasiRewrite = { range: AST.Range; text: string };
@@ -39,9 +45,12 @@ const writesOnlyRawChars = (raw: string, text: string): boolean => {
 };
 
 // Highlights the whole literal: span-level reports would need to chase
-// raw-text/escape-sequence mismatches. Not `fixable`, it is reported alone.
+// raw-text/escape-sequence mismatches. Not `fixable`, it is reported alone, as
+// is one other code reads too (a `const` it reads beside class values), which
+// the fix would change.
 const reportRedundantSpaces = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	node: Node,
 	value: string,
 	fixable = true
@@ -61,6 +70,7 @@ const reportRedundantSpaces = (
 			if (
 				!fixable ||
 				rewrite === null ||
+				!isClassValueOnly(node, ctx) ||
 				!writesOnlyRawChars(
 					getInnerText(context.sourceCode, node),
 					rewrite.nextText
@@ -135,10 +145,11 @@ const planQuasiRewrites = (
 // substitutions is canonical with one space on each side of them.
 const visitTernaryTemplate = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	node: TemplateLiteral
 ) => {
 	for (const expression of node.expressions) {
-		visitForRedundantSpaces(context, expression, true);
+		visitForRedundantSpaces(context, ctx, expression, true);
 	}
 
 	const rewrites = planQuasiRewrites(context, node);
@@ -151,7 +162,7 @@ const visitTernaryTemplate = (
 		node,
 		messageId: 'redundant',
 		fix: (fixer) => {
-			if (rewrites === null) {
+			if (rewrites === null || !isClassValueOnly(node, ctx)) {
 				return null;
 			}
 
@@ -191,17 +202,19 @@ const countRecordClassKeys = (node: ObjectExpression): Map<string, number> => {
 // has no values to visit.
 const visitObjectForRedundantSpaces = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	node: Node
 ) => {
 	const record = resolveStaticValue(node, context.sourceCode);
 
 	for (const value of getProperties(record).values()) {
-		visitForRedundantSpaces(context, value);
+		visitForRedundantSpaces(context, ctx, value);
 	}
 };
 
 export const visitForRedundantSpaces = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	node: Node,
 	cnStyle = false
 ) => {
@@ -210,19 +223,19 @@ export const visitForRedundantSpaces = (
 	const text = getStaticStringText(node);
 
 	if (text !== null) {
-		reportRedundantSpaces(context, node, text);
+		reportRedundantSpaces(context, ctx, node, text);
 		return;
 	}
 
 	if (isStaticTernaryTemplate(node)) {
-		visitTernaryTemplate(context, node);
+		visitTernaryTemplate(context, ctx, node);
 		return;
 	}
 
 	const isBranch =
 		cnStyle &&
 		forEachCnBranch(node, (branch) => {
-			visitForRedundantSpaces(context, branch, true);
+			visitForRedundantSpaces(context, ctx, branch, true);
 		});
 
 	if (isBranch) {
@@ -231,7 +244,7 @@ export const visitForRedundantSpaces = (
 
 	if (node.type === 'ArrayExpression') {
 		forEachStaticItem(node.elements, (element) => {
-			visitForRedundantSpaces(context, element, cnStyle);
+			visitForRedundantSpaces(context, ctx, element, cnStyle);
 		});
 		return;
 	}
@@ -243,6 +256,7 @@ export const visitForRedundantSpaces = (
 			forEachStringRecordKey(node, (key, text) => {
 				reportRedundantSpaces(
 					context,
+					ctx,
 					key,
 					text,
 					counts.get(splitClassTokens(text).join(' ')) === 1
@@ -252,17 +266,18 @@ export const visitForRedundantSpaces = (
 		}
 
 		for (const value of getProperties(node).values()) {
-			visitForRedundantSpaces(context, value);
+			visitForRedundantSpaces(context, ctx, value);
 		}
 	}
 };
 
 const checkCompoundsForRedundantSpaces = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	node: Node
 ) => {
 	forEachCompoundClass(node, context.sourceCode, (cls) => {
-		visitForRedundantSpaces(context, cls);
+		visitForRedundantSpaces(context, ctx, cls);
 	});
 };
 
@@ -281,12 +296,13 @@ const svRedundantSpacesConfigValueCheckers: ReadonlyMap<
 // Reads the config through the objects it spreads, as `sv()` does.
 export const checkConfigForRedundantSpaces = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	configNode: ObjectExpression
 ) => {
 	for (const [key, value] of getConfigProperties(
 		configNode,
 		context.sourceCode
 	)) {
-		svRedundantSpacesConfigValueCheckers.get(key)?.(context, value);
+		svRedundantSpacesConfigValueCheckers.get(key)?.(context, ctx, value);
 	}
 };

@@ -151,6 +151,35 @@ export const NO_REDUNDANT_SPACES_INVALID = [
 		output: IMPORT_CN + "const X = 'a b';\ncn(X, 'c');\ncn(X, 'd');",
 		errors: 1
 	},
+	...[
+		"const X = 'a  b';\ncn(X);\nconst y = X + 'c';",
+		"const X = 'a  b';\ncn(X);\nfoo(X);",
+		"const X = 'a  b';\ncn(X);\nX();",
+		"export const X = 'a  b';\ncn(X);",
+		"const X = 'a  b';\ncn(X);\nconst y = X && 'c';",
+		"const X = 'a  b';\ncn(X);\nconst y = X ? 'c' : 'd';",
+		"const X = 'a  b';\ncn(X);\nconst y = `${X}c`;",
+		"const X = 'a  b';\nconst Y = [X];\ncn(Y);\nconst n = Y.length;",
+		"const T = `a  ${c ? 'x' : 'y'}`;\ncn(T);\nconst s = T + 'z';",
+		"const R = { ' a': c };\ncn(R);\nconst k = Object.keys(R);"
+	].map((code) => ({
+		// A hoisted value other code reads too is reported where the classes
+		// are, but not fixed: the fix would change what that code reads.
+		code: IMPORT_CN + code,
+		output: null,
+		errors: 1
+	})),
+	{
+		// Read only as class values, through aliases, lists, branches,
+		// spreads and keys, and around a reference cycle, it's still fixed.
+		code:
+			IMPORT_CN +
+			"const X = 'a  b';\nconst L = [X, c ? X : 'd', c || X, X ?? 'e', ...[X], { [X]: c }, M];\nconst M = [L];\ncn(M);\ncn(L);",
+		output:
+			IMPORT_CN +
+			"const X = 'a b';\nconst L = [X, c ? X : 'd', c || X, X ?? 'e', ...[X], { [X]: c }, M];\nconst M = [L];\ncn(M);\ncn(L);",
+		errors: 1
+	},
 	{
 		// Inside a hoisted record too: collapsing the whitespace changes no
 		// config's output, so the fix applies at the declaration.
