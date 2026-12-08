@@ -31,7 +31,7 @@ import {
 	getStrictProperties,
 	type GroupSlots
 } from './properties.ts';
-import { isStaticTernaryTemplate } from './static-predicates.ts';
+import { isNullLiteral, isStaticTernaryTemplate } from './static-predicates.ts';
 import {
 	EMPTY_MATCHERS,
 	EMPTY_SLOT_NAMES,
@@ -247,7 +247,7 @@ const getConstantTruthiness = (node: Node): boolean | null => {
 		return node.value;
 	}
 
-	if (node.raw === 'null') {
+	if (isNullLiteral(node)) {
 		return false;
 	}
 
