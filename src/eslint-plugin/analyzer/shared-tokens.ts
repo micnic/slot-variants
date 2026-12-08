@@ -688,8 +688,6 @@ const planSingleKeyCompoundFix = (
 		return undefined;
 	}
 
-	const removeEntry = getRemoval();
-
 	// Raw tokens, like the other shared-tokens fixers: the rewrite diffs and
 	// re-emits source text, never cooked values.
 	const clsTokens = getRawLiteralTokens(context.sourceCode, matcher.cls);
@@ -734,7 +732,7 @@ const planSingleKeyCompoundFix = (
 	}
 
 	return (fixer) => {
-		const removal = removeEntry(fixer);
+		const removal = getRemoval()(fixer);
 
 		if (!removal) {
 			return null;
