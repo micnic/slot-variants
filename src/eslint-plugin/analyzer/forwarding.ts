@@ -1973,10 +1973,7 @@ export const createForwardingScan = (
 		directives: ReadonlyArray<SvelteClassDirective>,
 		site: ComponentSite | null
 	) => {
-		if (
-			!CLASS_ATTRIBUTES.has(attribute.key.name) ||
-			!hasIsolatedSvelteParts(attribute)
-		) {
+		if (!hasIsolatedSvelteParts(attribute)) {
 			return;
 		}
 
@@ -2184,6 +2181,7 @@ export const createForwardingScan = (
 					);
 				} else if (
 					attribute.type === 'SvelteAttribute' &&
+					CLASS_ATTRIBUTES.has(attribute.key.name) &&
 					!replaced.has(attribute.key.name)
 				) {
 					visitSvelteAttribute(
