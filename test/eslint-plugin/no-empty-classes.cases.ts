@@ -732,6 +732,30 @@ export const NO_EMPTY_CLASSES_INVALID = [
 		output: IMPORT_CN + "const none = [];\ncn('a');",
 		errors: [{ messageId: 'emptyArray', line: 3, column: 9 }]
 	},
+	...[
+		IMPORT_CN +
+			"const parts = ['flex', ''];\ncn(parts);\nconst b = parts.join(' ');",
+		IMPORT +
+			"const sm = ['p-1', ''];\nsv({ variants: { size: { sm } } });\nconst n = sm.length;",
+		IMPORT +
+			"const cfg = { base: ['a', ''], variants: {} };\nsv(cfg);\nconst b = cfg.base;"
+	].map((code) => ({
+		// An element or property of a hoisted value other code reads too is
+		// reported, but not removed: that would change what the code reads.
+		code,
+		output: null,
+		errors: [{ messageId: 'emptyString' }]
+	})),
+	{
+		// Read only as class values, the element is still removed.
+		code:
+			IMPORT_CN +
+			"const parts = ['flex', ''];\nconst more = [parts];\ncn(parts);\ncn('a', more);",
+		output:
+			IMPORT_CN +
+			"const parts = ['flex'];\nconst more = [parts];\ncn(parts);\ncn('a', more);",
+		errors: [{ messageId: 'emptyString' }]
+	},
 	{
 		// An empty `base` behind a `const` is reported in each config that
 		// uses it, where the fix removes it.

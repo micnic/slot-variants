@@ -1,6 +1,7 @@
 import type { Rule } from 'eslint';
 import type { ArrayExpression, Node, ObjectExpression } from 'estree';
 import { type ConfigMarkers, getConfigMarkers } from './call-matching.ts';
+import { isClassValueOnly } from './class-positions.ts';
 import { getKeyName } from './config-keys.ts';
 import { resolveArray, resolveStaticValue } from './const-bindings.ts';
 import { type EmptyFix, makeListFix } from './list-fix.ts';
@@ -11,7 +12,7 @@ import {
 	getProperties
 } from './properties.ts';
 import { isSideEffectFree } from './side-effects.ts';
-import { mayInheritKey } from './styled-values.ts';
+import { mayInheritKey, type StyledContext } from './styled-values.ts';
 import {
 	COMPOUND_NON_MATCHER_KEYS,
 	forEachCnBranch,
@@ -22,6 +23,7 @@ import {
 
 type EmptyConfigChecker = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	value: Node,
 	remove: EmptyFix | undefined,
 	key: string
@@ -96,6 +98,7 @@ const checkRecordKeysForEmpty = (
 
 const visitArrayForEmptyClasses = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	node: ArrayExpression,
 	site: Node,
 	fix: EmptyFix | undefined,
@@ -106,12 +109,27 @@ const visitArrayForEmptyClasses = (
 		return;
 	}
 
+	// Removed from a list other code reads too, an element would change what
+	// that code reads, so it's only removed from one read as classes alone.
+	const removeElement = (element: Node): EmptyFix => {
+		const remove = makeListFix(context, element, node.elements);
+
+		return (fixer) => {
+			if (!isClassValueOnly(node, ctx)) {
+				return null;
+			}
+
+			return remove(fixer);
+		};
+	};
+
 	forEachStaticItem(node.elements, (element) => {
 		visitForEmptyClasses(
 			context,
+			ctx,
 			element,
 			false,
-			makeListFix(context, element, node.elements),
+			removeElement(element),
 			cnStyle
 		);
 	});
@@ -123,6 +141,7 @@ const visitArrayForEmptyClasses = (
 // `&&`/ternary is a runtime branch rather than a class value itself.
 export const visitForEmptyClasses = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	node: Node,
 	allowEmptyString: boolean,
 	fix?: EmptyFix,
@@ -144,6 +163,7 @@ export const visitForEmptyClasses = (
 		forEachCnBranch(node, (branch) => {
 			visitForEmptyClasses(
 				context,
+				ctx,
 				branch,
 				false,
 				getBranchFix(context, node, fix),
@@ -156,7 +176,7 @@ export const visitForEmptyClasses = (
 	}
 
 	if (node.type === 'ArrayExpression') {
-		visitArrayForEmptyClasses(context, node, site, fix, cnStyle);
+		visitArrayForEmptyClasses(context, ctx, node, site, fix, cnStyle);
 		return;
 	}
 
@@ -206,12 +226,13 @@ const visitRecordForEmpty = (
 // itself as a class value.
 const visitRecordOrClass = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	rawValue: Node,
 	allowEmpty: boolean,
 	visitValue: NodeVisitor
 ) => {
 	if (!visitRecordForEmpty(context, rawValue, undefined, visitValue)) {
-		visitForEmptyClasses(context, rawValue, allowEmpty);
+		visitForEmptyClasses(context, ctx, rawValue, allowEmpty);
 	}
 };
 
@@ -223,20 +244,22 @@ const visitRecordOrClass = (
 // into array elements.
 const visitVariantValueForEmpty = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	rawValue: Node
 ) => {
-	visitRecordOrClass(context, rawValue, true, (value) => {
-		visitVariantValueForEmpty(context, value);
+	visitRecordOrClass(context, ctx, rawValue, true, (value) => {
+		visitVariantValueForEmpty(context, ctx, value);
 	});
 };
 
 const checkVariantsForEmpty = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	rawValue: Node,
 	remove: EmptyFix | undefined
 ) => {
 	visitRecordForEmpty(context, rawValue, remove, (variantValue) => {
-		visitVariantValueForEmpty(context, variantValue);
+		visitVariantValueForEmpty(context, ctx, variantValue);
 	});
 };
 
@@ -247,6 +270,7 @@ const checkVariantsForEmpty = (
 // checked like a variant's, without the empty string allowance.
 const checkCompoundEntryForEmpty = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	compound: ReadonlyMap<string, Node>,
 	key: string
 ) => {
@@ -271,14 +295,15 @@ const checkCompoundEntryForEmpty = (
 	const rawClass = getClassValue(compound);
 
 	if (rawClass) {
-		visitRecordOrClass(context, rawClass, false, (slotClass) => {
-			visitForEmptyClasses(context, slotClass, false);
+		visitRecordOrClass(context, ctx, rawClass, false, (slotClass) => {
+			visitForEmptyClasses(context, ctx, slotClass, false);
 		});
 	}
 };
 
 const checkCompoundsForEmpty = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	rawValue: Node,
 	remove: EmptyFix | undefined,
 	key: string
@@ -301,17 +326,18 @@ const checkCompoundsForEmpty = (
 	forEachStaticItem(value.elements, (element) => {
 		const entry = resolveStaticValue(element, context.sourceCode);
 
-		checkCompoundEntryForEmpty(context, getProperties(entry), key);
+		checkCompoundEntryForEmpty(context, ctx, getProperties(entry), key);
 	});
 };
 
 const checkSlotsForEmpty = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	rawValue: Node,
 	remove: EmptyFix | undefined
 ) => {
 	visitRecordForEmpty(context, rawValue, remove, (slotValue) => {
-		visitForEmptyClasses(context, slotValue, true);
+		visitForEmptyClasses(context, ctx, slotValue, true);
 	});
 };
 
@@ -321,6 +347,7 @@ const checkSlotsForEmpty = (
 // removed rather than left to look meaningful.
 const checkEmptyConfigContainer: EmptyConfigChecker = (
 	context,
+	_ctx,
 	rawValue,
 	remove,
 	key
@@ -344,8 +371,8 @@ const svEmptyConfigValueCheckers: ReadonlyMap<string, EmptyConfigChecker> =
 	new Map<string, EmptyConfigChecker>([
 		[
 			'base',
-			(context, node, remove) => {
-				visitForEmptyClasses(context, node, false, remove);
+			(context, ctx, node, remove) => {
+				visitForEmptyClasses(context, ctx, node, false, remove);
 			}
 		],
 		['slots', checkSlotsForEmpty],
@@ -431,6 +458,7 @@ const addSpreadKeys = (
 // value it reports, as removing it could bring back one of theirs.
 export const checkConfigForEmptyClasses = (
 	context: Rule.RuleContext,
+	ctx: StyledContext,
 	config: ObjectExpression,
 	inherited: ReadonlySet<string> | null,
 	shared: boolean
@@ -472,6 +500,6 @@ export const checkConfigForEmptyClasses = (
 			fix = makeListFix(context, prop, config.properties);
 		}
 
-		checker(context, prop.value, fix, key);
+		checker(context, ctx, prop.value, fix, key);
 	}
 };

@@ -74,12 +74,13 @@ export const noEmptyClasses: Rule.RuleModule = {
 					fix = makeListFix(context, arg, node.arguments);
 				}
 
-				visitForEmptyClasses(context, arg, false, fix, true);
+				visitForEmptyClasses(context, ctx, arg, false, fix, true);
 			});
 
 			if (call.config) {
 				checkConfigForEmptyClasses(
 					context,
+					ctx,
 					call.config,
 					getCallFactory(node, ctx).defaultKeys,
 					isSharedConfig(context.sourceCode, call.config, node)
