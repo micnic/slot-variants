@@ -198,20 +198,6 @@ const countRecordClassKeys = (node: ObjectExpression): Map<string, number> => {
 	return counts;
 };
 
-// Visits each value of an object, read through `const` bindings; anything else
-// has no values to visit.
-const visitObjectForRedundantSpaces = (
-	context: Rule.RuleContext,
-	ctx: StyledContext,
-	node: Node
-) => {
-	const record = resolveStaticValue(node, context.sourceCode);
-
-	for (const value of getProperties(record).values()) {
-		visitForRedundantSpaces(context, ctx, value);
-	}
-};
-
 export const visitForRedundantSpaces = (
 	context: Rule.RuleContext,
 	ctx: StyledContext,
@@ -287,8 +273,9 @@ const svRedundantSpacesConfigValueCheckers: ReadonlyMap<
 	SvConfigValueChecker
 > = new Map([
 	['base', visitForRedundantSpaces],
-	['slots', visitObjectForRedundantSpaces],
-	['variants', visitObjectForRedundantSpaces],
+	// A `slots` or `variants` record has each of its values visited
+	['slots', visitForRedundantSpaces],
+	['variants', visitForRedundantSpaces],
 	['compoundVariants', checkCompoundsForRedundantSpaces],
 	['compoundSlots', checkCompoundsForRedundantSpaces]
 ]);
