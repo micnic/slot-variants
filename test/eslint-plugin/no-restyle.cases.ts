@@ -81,6 +81,11 @@ const RESTYLE_PRESET_BUTTON = `const button = sv({
 });\n`;
 
 export const RESTYLE_VALID = [
+	// A record's class renders when its value holds, so one under the other
+	// side of a condition never meets the classes rendered under it, in a
+	// `cn()` record and a Solid `classList` alike.
+	IMPORT_SV_CN +
+		"const button = sv({ base: 'p-2', variants: {} });\n<div className={cn(on && button(), { 'p-4': !on, 'p-6': false })} />;\n<div class={on ? button() : ''} classList={{ 'p-4': !on }} />;",
 	// A class prop the call sets after a spread of the props replaces the one
 	// the spread carries, through a spread object literal too; `class` left
 	// `undefined` falls back to the `className` the spread still carries.
@@ -533,6 +538,11 @@ export const RESTYLE_SVELTE_VALID = [
 ];
 
 export const RESTYLE_VUE_VALID = [
+	// So in a Vue class binding's object.
+	{
+		code: `<script setup>import { sv } from 'slot-variants';\nconst button = sv({ base: 'p-2', variants: {} });</script>\n<template><div :class="[on ? button() : '', { 'p-4': !on }]" /></template>`,
+		filename: 'a.vue'
+	},
 	// A `computed` read in the script without `.value` is the ref, not the
 	// result; a `computed` that isn't Vue's, or whose function has a block
 	// body, isn't read either.
@@ -557,6 +567,14 @@ export const RESTYLE_VUE_VALID = [
 ];
 
 export const RESTYLE_INVALID = [
+	{
+		// A record's class under the same side of the condition, or under
+		// none, renders with the classes beside it.
+		code:
+			IMPORT_SV_CN +
+			"const button = sv({ base: 'p-2', variants: {} });\n<div className={cn(on && button(), { 'p-4': on, 'p-6': true })} />;",
+		errors: [restyle('p-4', 'p-2'), restyle('p-6', 'p-2')]
+	},
 	{
 		// A class prop set before a spread of the props is one it replaces,
 		// and `className` set after it leaves the `class` it carries.

@@ -5,6 +5,7 @@ import type {
 	LogicalExpression,
 	MemberExpression,
 	Node,
+	ObjectExpression,
 	TemplateLiteral
 } from 'estree';
 import {
@@ -27,7 +28,9 @@ import {
 } from './styled-values.ts';
 import { isSideEffectFree } from './side-effects.ts';
 import {
+	extractCnRecordClassTokens,
 	extractCnTokens,
+	forEachRecordClass,
 	forEachStaticItem,
 	pushBaseQuasiTokens,
 	readBranchCondition
@@ -303,6 +306,12 @@ export const collectParts = (
 		return;
 	}
 
+	if (resolved.type === 'ObjectExpression') {
+		collectRecordParts(resolved, ctx, parts);
+
+		return;
+	}
+
 	// A template with substitutions can still carry literal classes around
 	// them; `extractTokens` only reads templates whose substitutions are
 	// themselves static, so the quasis are tokenized here instead.
@@ -330,6 +339,20 @@ const collectLogicalParts = (
 	}
 
 	collectBranch(node.left, node.right, node.operator === '&&', ctx, parts);
+};
+
+// Each class key of a clsx-style record (`{ 'p-4': !on }`, Solid's
+// `classList`), under the condition its value is: it renders when that holds.
+const collectRecordParts = (
+	node: ObjectExpression,
+	ctx: StyledContext,
+	parts: ClassParts
+) => {
+	forEachRecordClass(node, (prop) => {
+		collectUnderCondition(prop.value, true, ctx, parts, () => {
+			extractCnRecordClassTokens(prop, parts.literals, ctx.sourceCode);
+		});
+	});
 };
 
 // The literal classes around a template's substitutions, and the parts of

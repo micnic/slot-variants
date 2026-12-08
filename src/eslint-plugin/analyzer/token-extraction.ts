@@ -350,29 +350,47 @@ const pushRecordKeyTokens = (prop: Property, sink: LiteralSink) => {
 	entries.push({ source, slot, token, start, end });
 };
 
-// Spreads and computed keys carry an unknowable class name and are skipped
-// (no-dynamic-classes flags them separately). Each key applies when its value
-// is truthy, so `{ a: cond }` is matched like `cond && a`: keys under `cond`
-// and `!cond` resolve as mutually exclusive.
+/**
+ * Visits each class key of a clsx-style record. Spreads and computed keys
+ * carry an unknowable class name and are skipped (no-dynamic-classes flags
+ * them separately).
+ */
+export const forEachRecordClass = (
+	node: ObjectExpression,
+	visit: (prop: Property) => void
+) => {
+	for (const prop of node.properties) {
+		if (prop.type === 'Property' && !prop.computed) {
+			visit(prop);
+		}
+	}
+};
+
+// A record key applies when its value is truthy, so `{ a: cond }` is matched
+// like `cond && a`: keys under `cond` and `!cond` resolve as mutually
+// exclusive. A key whose value is always falsy never applies.
+const extractRecordClassTokens = (
+	prop: Property,
+	context: TokenExtractionContext
+) => {
+	const source = withCondition(
+		context.source,
+		prop.value,
+		context.sourceCode
+	);
+
+	if (source !== null) {
+		pushRecordKeyTokens(prop, { ...context, source });
+	}
+};
+
 const extractRecordTokens = (
 	node: ObjectExpression,
 	context: TokenExtractionContext
 ) => {
-	for (const prop of node.properties) {
-		if (prop.type !== 'Property' || prop.computed) {
-			continue;
-		}
-
-		const source = withCondition(
-			context.source,
-			prop.value,
-			context.sourceCode
-		);
-
-		if (source !== null) {
-			pushRecordKeyTokens(prop, { ...context, source });
-		}
-	}
+	forEachRecordClass(node, (prop) => {
+		extractRecordClassTokens(prop, context);
+	});
 };
 
 const extractConditionalTokens = (
@@ -533,6 +551,21 @@ export const extractCnTokens = (
 	);
 };
 
+/** The tokens of one class key of a cn()-style record, in the `base` slot. */
+export const extractCnRecordClassTokens = (
+	prop: Property,
+	entries: Entry[],
+	sourceCode: SourceCode
+) => {
+	extractRecordClassTokens(prop, {
+		slot: 'base',
+		source: EMPTY_MATCHERS,
+		slotNames: EMPTY_SLOT_NAMES,
+		entries,
+		sourceCode
+	});
+};
+
 // The tokens of a cn()-style argument list, all in the `base` slot.
 export const collectCnEntries = (
 	args: ReadonlyArray<Expression | SpreadElement>,
@@ -573,17 +606,11 @@ export const forEachStringRecordKey = (
 	node: ObjectExpression,
 	visit: StringKeyVisitor
 ) => {
-	for (const prop of node.properties) {
-		if (prop.type !== 'Property' || prop.computed) {
-			continue;
-		}
-
-		const { key } = prop;
-
+	forEachRecordClass(node, ({ key }) => {
 		if (key.type === 'Literal' && typeof key.value === 'string') {
 			visit(key, key.value);
 		}
-	}
+	});
 };
 
 // Visits each item of a list, skipping holes, and passing spreads to
