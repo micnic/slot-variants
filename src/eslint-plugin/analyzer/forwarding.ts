@@ -102,23 +102,20 @@ type SpreadOmits = {
  * no default (an element leaving one out has the call pass `undefined`), the
  * prop its `preset` is read from, and the props its spreads of the
  * component's props leave out, null when it doesn't spread them into its
- * own. `spreadProps` is set for a part the class reaches through such a
- * spread rather than by name: the class props the spread carries.
+ * own. `classProps` are the class props of an element that reach the part:
+ * the one the component reads by name, or those a spread of its props
+ * carries.
  */
 type ForwardTarget = StyledClasses & {
 	variantProps: ReadonlyMap<string, string>;
 	optionalProps: ReadonlyMap<string, string>;
 	presetProp: string | null;
 	spread: SpreadOmits | null;
-	spreadProps: ReadonlySet<string> | null;
+	classProps: ReadonlySet<string>;
 };
 
-/**
- * What a component merges its class prop into: the prop it reads by name,
- * null when it only spreads its props, and each part.
- */
+/** What a component merges its class props into: each part. */
 export type ForwardedStyles = {
-	prop: string | null;
 	targets: ReadonlyArray<ForwardTarget>;
 };
 
@@ -636,17 +633,11 @@ const getPresetProp = ({
 	return null;
 };
 
-// Whether the class attribute an element is written with reaches a part:
-// the one the component reads by name, or one its spread carries.
+// Whether the class attribute an element is written with reaches a part.
 const isTargetOf =
-	({ prop }: ForwardedStyles, site: ComponentSite) =>
-	({ spreadProps }: ForwardTarget): boolean => {
-		if (spreadProps !== null) {
-			return spreadProps.has(site.prop);
-		}
-
-		return prop === site.prop;
-	};
+	(site: ComponentSite) =>
+	({ classProps }: ForwardTarget): boolean =>
+		classProps.has(site.prop);
 
 /**
  * The classes a forwarded part applies at an element. Later steps win, as at
@@ -657,7 +648,7 @@ export const getSiteTargets = (
 	styles: ForwardedStyles,
 	site: ComponentSite
 ): StyledClasses[] =>
-	styles.targets.filter(isTargetOf(styles, site)).map((target) => {
+	styles.targets.filter(isTargetOf(site)).map((target) => {
 		const matchers = new Map(target.matchers);
 		const presetProp = getPresetProp(target);
 		const passed = getSitePassed(target, site.props);
@@ -1415,7 +1406,7 @@ export const createForwardingScan = (
 	const getForwardTarget = (
 		part: StyledClasses,
 		component: Component,
-		spreadProps: ReadonlySet<string> | null
+		classProps: ReadonlySet<string>
 	): ForwardTarget => {
 		const { passed, spreads } = part.inputs;
 		const matchers = new Map(part.defaultMatchers);
@@ -1433,7 +1424,7 @@ export const createForwardingScan = (
 			...readVariantProps(part.unreadProps, component, matchers),
 			presetProp,
 			spread,
-			spreadProps
+			classProps
 		};
 	};
 
@@ -1441,13 +1432,13 @@ export const createForwardingScan = (
 	// position: the parts outside the other sides of its branch nodes. The
 	// literals inside a `cn()` list count too — `cn('p-2', className)` applies
 	// `p-2` just as a config would — and with `mergesAll` every one does, for
-	// a class merged onto the whole position. Each target reaches the class
-	// through `spreadProps`, when through a spread.
+	// a class merged onto the whole position. Each target is reached by the
+	// element's `classProps`.
 	const getForwardTargets = (
 		parts: ClassParts,
 		path: BranchPath,
 		component: Component,
-		spreadProps: ReadonlySet<string> | null,
+		classProps: ReadonlySet<string>,
 		mergesAll = false
 	): ForwardTarget[] => {
 		const { paths } = parts;
@@ -1456,7 +1447,7 @@ export const createForwardingScan = (
 				(_part, index) =>
 					!areExclusivePaths(path, pathAt(paths.styled, index))
 			)
-			.map((part) => getForwardTarget(part, component, spreadProps));
+			.map((part) => getForwardTarget(part, component, classProps));
 		const literals = parts.literals.filter(
 			(entry, index) =>
 				(mergesAll || parts.merged.has(entry)) &&
@@ -1466,41 +1457,32 @@ export const createForwardingScan = (
 		if (literals.length > 0) {
 			return [
 				...styled,
-				getForwardTarget(
-					literalStyles(literals),
-					component,
-					spreadProps
-				)
+				getForwardTarget(literalStyles(literals), component, classProps)
 			];
 		}
 
 		return styled;
 	};
 
-	// Adds the targets a component forwards `prop` into to those kept for it.
-	// A null prop, for a class reached other than by name, keeps the one it
-	// already forwards by name.
+	// Adds the targets a component forwards a class prop into to those kept
+	// for it.
 	const addForwarded = (
 		component: Component,
-		prop: string | null,
 		targets: ReadonlyArray<ForwardTarget>
 	) => {
 		if (targets.length === 0) {
 			return;
 		}
 
-		const kept = forwarded.get(component);
+		const kept = forwarded.get(component)?.targets ?? [];
 
-		forwarded.set(component, {
-			prop: prop ?? kept?.prop ?? null,
-			targets: [...(kept?.targets ?? []), ...targets]
-		});
+		forwarded.set(component, { targets: [...kept, ...targets] });
 	};
 
-	// Every position a component forwards its prop into is kept, as any of
-	// them may render: two elements, or the branches of an early return. A
-	// component forwarding both `class` and `className` by name keeps the
-	// first; a spread of its props carries either.
+	// Every position a component forwards a class prop into is kept, as any
+	// of them may render: two elements, or the branches of an early return.
+	// Each is reached by the prop read there by name (`class` and `className`
+	// alike), or by those a spread of its props carries.
 	const trackForwarding = (parts: ClassParts) => {
 		parts.dynamic.forEach((node, index) => {
 			const read = readProp(node);
@@ -1509,28 +1491,13 @@ export const createForwardingScan = (
 				return;
 			}
 
-			const spreadProps = spreadReads.get(node) ?? null;
-			let prop: string | null = null;
-
-			if (spreadProps === null) {
-				const kept = forwarded.get(read.component)?.prop ?? read.prop;
-
-				// A second class prop read by name is left to the first
-				if (kept !== read.prop) {
-					return;
-				}
-
-				prop = read.prop;
-			}
-
 			addForwarded(
 				read.component,
-				prop,
 				getForwardTargets(
 					parts,
 					pathAt(parts.paths.dynamic, index),
 					read.component,
-					spreadProps
+					spreadReads.get(node) ?? new Set([read.prop])
 				)
 			);
 		});
@@ -1543,7 +1510,6 @@ export const createForwardingScan = (
 
 		addForwarded(
 			component,
-			null,
 			getForwardTargets(parts, EMPTY_PATH, component, VUE_CLASS, true)
 		);
 	};

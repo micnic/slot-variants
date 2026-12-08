@@ -1886,7 +1886,7 @@ RESTYLE_INVALID.push(
 );
 
 // Every position a component forwards its class into is checked, as any of
-// them may render; one forwarding `class` and `className` keeps the first.
+// them may render, and so is each of `class` and `className` it forwards.
 RESTYLE_INVALID.push(
 	...[
 		'<span className={wrap({ class: className })}><button className={button({ class: className })} /></span>',
@@ -1902,7 +1902,13 @@ function Button({ className, href }) { return ${markup}; }
 function Button(props) { return <span className={button({ class: props.class })}><b className={wrap({ class: props.className })} /></span>; }
 <Button class="p-4" />;
 <Button className="m-2" />;`,
-		errors: [restyle('p-4', 'p-2')]
+		errors: [restyle('p-4', 'p-2'), restyle('m-2', 'm-1')]
+	},
+	{
+		code: `${IMPORT_SV_CN}${RESTYLE_BUTTON}function Button({ class: klass, className }) { return <button class={cn(button(), klass, className)} />; }
+<Button className="p-4" />;
+<Button class="p-6" />;`,
+		errors: [restyle('p-4', 'p-2'), restyle('p-6', 'p-2')]
 	}
 );
 
