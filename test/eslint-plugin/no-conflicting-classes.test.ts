@@ -1,12 +1,16 @@
 import t from 'tap';
 import {
 	dup,
+	dupCn,
 	IMPORT,
 	IMPORT_CN,
 	IMPORT_NS,
+	IMPORT_SV_CN,
 	rule,
 	tester,
-	tsTester
+	tsTester,
+	vueFile,
+	vueTester
 } from './helpers.ts';
 import {
 	NO_CONFLICTING_DUP_INVALID,
@@ -122,3 +126,31 @@ t.test('no-conflicting-classes (type-wrapped conditions)', (t) => {
 	}, 'rule tester passes');
 	t.end();
 });
+// A config a Vue template uses is checked in the script, and a call written in
+// the template is checked there.
+t.test(
+	'no-conflicting-classes reads a Vue <script setup> and template',
+	(t) => {
+		t.doesNotThrow(() => {
+			vueTester.run('no-conflicting-classes', rule, {
+				valid: [],
+				invalid: [
+					{
+						code: vueFile(
+							`${IMPORT_SV_CN}const button = sv({ base: 'p-2 p-2', variants: { size: { sm: 'm-1', lg: 'm-2' } } });`,
+							`<div :class="[button({ size: 'sm' }), cn('m-1 m-1')]"></div>`
+						),
+						filename: 'a.vue',
+						errors: [
+							dup('p-2'),
+							dup('p-2'),
+							dupCn('m-1'),
+							dupCn('m-1')
+						]
+					}
+				]
+			});
+		}, 'rule tester passes');
+		t.end();
+	}
+);

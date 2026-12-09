@@ -1,7 +1,7 @@
 import t from 'tap';
 import { Linter } from 'eslint';
 import plugin, { rules } from '../../src/eslint-plugin.ts';
-import { IMPORT, tester, tsTester } from './helpers.ts';
+import { IMPORT, tester, tsTester, vueFile, vueTester } from './helpers.ts';
 import {
 	SV_CONFIG_STYLE_BASE_INVALID,
 	SV_CONFIG_STYLE_BASE_VALID,
@@ -93,5 +93,36 @@ t.test('sv-config-style offers no base fix around parentheses', (t) => {
 		'parenthesized leading argument'
 	);
 
+	t.end();
+});
+// A config a Vue template uses is checked and fixed in the script.
+t.test('sv-config-style reads a Vue <script setup>', (t) => {
+	const variants = "variants: { size: { sm: 'm-1', lg: 'm-2' } }";
+	const template = `<div :class="button({ size: 'sm' })"></div>`;
+
+	t.doesNotThrow(() => {
+		vueTester.run('sv-config-style', rules['sv-config-style'], {
+			valid: [],
+			invalid: [
+				{
+					code: vueFile(
+						`${IMPORT}const button = sv({ ${variants}, base: 'p-2' });`,
+						template
+					),
+					filename: 'a.vue',
+					output: vueFile(
+						`${IMPORT}const button = sv({ base: 'p-2', ${variants} });`,
+						template
+					),
+					errors: [
+						{
+							messageId: 'wrongOrder',
+							data: { key: 'base', before: 'variants' }
+						}
+					]
+				}
+			]
+		});
+	}, 'rule tester passes');
 	t.end();
 });

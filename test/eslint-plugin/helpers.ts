@@ -86,6 +86,11 @@ export const duplicateGroupSlot = (group: string, slot: string) =>
 
 export const IMPORT_SV_CN = "import { cn, sv } from 'slot-variants';\n";
 
+// A Vue single-file component: a `<script setup>` holding `script` and a
+// `<template>` holding `template`.
+export const vueFile = (script: string, template: string) =>
+	`<script setup>${script}</script>\n<template>${template}</template>`;
+
 // `no-restyle` names both sides of a collision, so its `conflict` data differs
 // from the one `no-conflicting-classes` reports above.
 export const restyle = (token: string, internal: string, slot = 'base') =>

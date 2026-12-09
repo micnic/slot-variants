@@ -1,6 +1,13 @@
 import t from 'tap';
 import { rules } from '../../src/eslint-plugin.ts';
-import { IMPORT, repeat, tester, tsTester } from './helpers.ts';
+import {
+	IMPORT,
+	repeat,
+	shared,
+	tester,
+	tsTester,
+	vueTester
+} from './helpers.ts';
 import {
 	NO_SHARED_TOKENS_INVALID,
 	NO_SHARED_TOKENS_VALID
@@ -118,6 +125,56 @@ t.test('no-shared-tokens fixes through type-only wrappers', (t) => {
 						IMPORT +
 						"sv('flex' as const, { slots: { icon: 'i x' as const }, variants: { size: { sm: { icon: 'a' }, lg: { icon: 'b' } } }, requiredVariants: true });",
 					errors: [{ messageId: 'shared' }, { messageId: 'shared' }]
+				}
+			]
+		});
+	}, 'rule tester passes');
+	t.end();
+});
+// A Vue `<script setup>` marks each binding its template reads with a read at
+// the binding's own name, which names no parent: a config the template uses is
+// fixed like any other, and one an `extend` names is still extended.
+t.test('no-shared-tokens reads a config a Vue template uses', (t) => {
+	const config = (base: string, sm: string, md: string) =>
+		`sv({ ${base}variants: { size: { sm: '${sm}', md: '${md}' } }, requiredVariants: true })`;
+	const template =
+		'\n<template><div :class="button({ size: \'sm\' })"></div></template>';
+	const setup = (code: string) =>
+		`<script setup>${IMPORT}const button = ${code};</script>${template}`;
+	const module = (code: string) =>
+		`<script>${IMPORT}const button = ${code};</script>\n<script setup>const on = true;</script>${template}`;
+	const extended = (code: string) =>
+		`<script setup>${IMPORT}const button = ${code};\nconst child = sv({ extend: button, variants: {} });</script>${template}`;
+
+	t.doesNotThrow(() => {
+		vueTester.run('no-shared-tokens', rules['no-shared-tokens'], {
+			valid: [],
+			invalid: [
+				...[setup, module].map((file) => ({
+					code: file(config('', 'p-2 a', 'p-2 b')),
+					filename: 'a.vue',
+					output: file(config("base: 'p-2', ", 'a', 'b')),
+					errors: repeat(shared('p-2', 'size'), 2)
+				})),
+				{
+					code: extended(config('', 'p-2 a', 'p-2 b')),
+					filename: 'a.vue',
+					output: null,
+					errors: repeat(
+						{
+							...shared('p-2', 'size'),
+							suggestions: [
+								{
+									messageId: 'liftSharedExtended',
+									data: { variant: 'size', slot: 'base' },
+									output: extended(
+										config("base: 'p-2', ", 'a', 'b')
+									)
+								}
+							]
+						},
+						2
+					)
 				}
 			]
 		});

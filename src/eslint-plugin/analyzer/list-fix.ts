@@ -1,11 +1,28 @@
 import type { AST, Rule, SourceCode } from 'eslint';
-import type { Node } from 'estree';
+import type { Comment, Node } from 'estree';
+import { findTemplateContainer } from './const-bindings.ts';
 
 type ListItems = ReadonlyArray<Node | null>;
 
 // Built by `makeListFix` for a call/array list element, or supplied directly
 // for a config property.
 export type EmptyFix = (fixer: Rule.RuleFixer) => Rule.Fix | null;
+
+// The tokens beside a list element and the comments its removal may take,
+// read where it is written: a Vue template expression has tokens and comments
+// of its own, which the file's leave out.
+type ListTokens = {
+	before: (token: Node | AST.Token) => AST.Token | null;
+	after: (token: Node | AST.Token) => AST.Token | null;
+	comments: ReadonlyArray<Comment>;
+};
+
+// The part of vue-eslint-parser's template token store read here.
+type TemplateTokenStore = {
+	getTokenBefore: (token: Node | AST.Token) => AST.Token | null;
+	getTokenAfter: (token: Node | AST.Token) => AST.Token | null;
+	getCommentsInside: (node: object) => Comment[];
+};
 
 // A list element as written: its range with any parentheses wrapping it, and
 // the tokens on either side of that.
@@ -74,18 +91,46 @@ const startOfOwnLine = (text: string, start: number): number | null => {
 const isToken = (token: AST.Token | null, value: string): token is AST.Token =>
 	token !== null && token.value === value;
 
+// The tokens and comments around `node`: the template's own for one written in
+// a Vue template expression, which only that expression's comments can lie
+// among.
+const getListTokens = (sourceCode: SourceCode, node: Node): ListTokens => {
+	const container = findTemplateContainer(node, sourceCode);
+
+	if (container === null) {
+		return {
+			before: (token) => sourceCode.getTokenBefore(token),
+			after: (token) => sourceCode.getTokenAfter(token),
+			comments: sourceCode.getAllComments()
+		};
+	}
+
+	const store: TemplateTokenStore =
+		sourceCode.parserServices.getTemplateBodyTokenStore();
+
+	return {
+		before: (token) => store.getTokenBefore(token),
+		after: (token) => store.getTokenAfter(token),
+		comments: store.getCommentsInside(container)
+	};
+};
+
 // `node` with the parentheses wrapping it, which go with it when it's removed.
 // An element of a list with others always has a comma on one side, so a `(`
 // and a `)` around it are its own.
-const getListElement = (sourceCode: SourceCode, node: Node): ListElement => {
+const getListElement = (
+	sourceCode: SourceCode,
+	tokens: ListTokens,
+	node: Node
+): ListElement => {
 	let range = sourceCode.getRange(node);
-	let before = sourceCode.getTokenBefore(node);
-	let after = sourceCode.getTokenAfter(node);
+	let before = tokens.before(node);
+	let after = tokens.after(node);
 
 	while (isToken(before, '(') && isToken(after, ')')) {
 		range = [before.range[0], after.range[1]];
-		before = sourceCode.getTokenBefore(before);
-		after = sourceCode.getTokenAfter(after);
+		before = tokens.before(before);
+		after = tokens.after(after);
 	}
 
 	return { range, before, after };
@@ -95,21 +140,23 @@ const getListElement = (sourceCode: SourceCode, node: Node): ListElement => {
 // silently delete it.
 const hasCommentInRange = (
 	sourceCode: SourceCode,
+	comments: ReadonlyArray<Comment>,
 	[start, end]: AST.Range
 ): boolean =>
-	sourceCode.getAllComments().some((comment) => {
+	comments.some((comment) => {
 		const [commentStart, commentEnd] = sourceCode.getRange(comment);
 
 		return commentStart >= start && commentEnd <= end;
 	});
 
-// Removes `range` unless a comment would go with it.
+// Removes `range` unless one of `comments` would go with it.
 const removeRangeKeepingComments = (
 	fixer: Rule.RuleFixer,
 	sourceCode: SourceCode,
+	comments: ReadonlyArray<Comment>,
 	range: AST.Range
 ): Rule.Fix | null => {
-	if (hasCommentInRange(sourceCode, range)) {
+	if (hasCommentInRange(sourceCode, comments, range)) {
 		return null;
 	}
 
@@ -145,11 +192,13 @@ export const removeFromList = (
 	}
 
 	const source = sourceCode.getText();
+	const tokens = getListTokens(sourceCode, node);
+	const { comments } = tokens;
 	const {
 		range: [start, end],
 		before,
 		after
-	} = getListElement(sourceCode, node);
+	} = getListElement(sourceCode, tokens, node);
 
 	if (isToken(after, ',')) {
 		const ownLine = startOfOwnLine(source, start);
@@ -157,7 +206,7 @@ export const removeFromList = (
 		// An own-line element takes the line break and indentation that
 		// introduce it, so the elements after it keep theirs.
 		if (ownLine !== null) {
-			return removeRangeKeepingComments(fixer, sourceCode, [
+			return removeRangeKeepingComments(fixer, sourceCode, comments, [
 				ownLine,
 				after.range[1]
 			]);
@@ -169,13 +218,13 @@ export const removeFromList = (
 		// comma, takes the whitespace on both sides of it, so no space is
 		// left trailing.
 		if (LINE_OR_LIST_ENDS.has(source.charAt(spacesEnd))) {
-			return removeRangeKeepingComments(fixer, sourceCode, [
+			return removeRangeKeepingComments(fixer, sourceCode, comments, [
 				skipSpacesAndTabsBack(source, start),
 				spacesEnd
 			]);
 		}
 
-		return removeRangeKeepingComments(fixer, sourceCode, [
+		return removeRangeKeepingComments(fixer, sourceCode, comments, [
 			start,
 			spacesEnd
 		]);
@@ -188,7 +237,7 @@ export const removeFromList = (
 
 	// The last element: its own comma is the one before it, and the whitespace
 	// after that comma separates the two.
-	return removeRangeKeepingComments(fixer, sourceCode, [
+	return removeRangeKeepingComments(fixer, sourceCode, comments, [
 		before.range[0],
 		end
 	]);
@@ -202,10 +251,12 @@ export const removeSoleItem = (
 	sourceCode: SourceCode,
 	node: Node
 ): Rule.Fix | null => {
+	const tokens = getListTokens(sourceCode, node);
+	const { comments } = tokens;
 	const {
 		range: [start, end],
 		after
-	} = getListElement(sourceCode, node);
+	} = getListElement(sourceCode, tokens, node);
 	const removeStart = startOfOwnLine(sourceCode.getText(), start) ?? start;
 	let removeEnd = end;
 
@@ -213,7 +264,7 @@ export const removeSoleItem = (
 		[, removeEnd] = after.range;
 	}
 
-	return removeRangeKeepingComments(fixer, sourceCode, [
+	return removeRangeKeepingComments(fixer, sourceCode, comments, [
 		removeStart,
 		removeEnd
 	]);

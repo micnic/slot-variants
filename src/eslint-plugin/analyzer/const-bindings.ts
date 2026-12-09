@@ -96,9 +96,11 @@ export const unwrapExpression = (node: Node): Node => {
 const isTemplateContainer = (node: ParentedNode): node is TemplateContainer =>
 	node.type === 'VExpressionContainer' && node.references !== undefined;
 
-// The Vue template expression container `node` sits in, or null outside a Vue
-// template (any other file only pays for the parser-services check).
-const findTemplateContainer = (
+/**
+ * The Vue template expression container `node` sits in, or null outside a Vue
+ * template (any other file only pays for the parser-services check).
+ */
+export const findTemplateContainer = (
 	node: ParentedNode,
 	sourceCode: SourceCode
 ): TemplateContainer | null => {
@@ -593,12 +595,13 @@ export const isExtendedInFile = (
 		return holder.value === value && getKeyName(holder) === 'extend';
 	}
 
-	// A read is never a declarator's name, so one holding it holds it as its
-	// value.
 	if (inList || holder.type !== 'VariableDeclarator') {
 		return false;
 	}
 
+	// A declarator holding a read holds it as its value. A read made at the
+	// variable's own name is no read of its value: the Vue parser makes one to
+	// mark a `<script setup>` binding its template uses.
 	return sourceCode
 		.getDeclaredVariables(holder)
 		.some((variable) =>
@@ -606,6 +609,7 @@ export const isExtendedInFile = (
 				(reference) =>
 					reference.isRead() &&
 					reference.identifier.type === 'Identifier' &&
+					!variable.identifiers.includes(reference.identifier) &&
 					isExtendedInFile(reference.identifier, sourceCode)
 			)
 		);
