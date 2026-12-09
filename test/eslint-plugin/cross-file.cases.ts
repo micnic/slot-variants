@@ -368,6 +368,12 @@ export const VUE_CROSS_FILE_VALID = onPage('page.vue', [
 		// A component that forwards no class prop, a globally registered one
 		// the module never imports, and a host element.
 		code: `<script setup>import Plain from './ui/Plain.vue';</script>\n<template><Plain class="p-4" /><router-link class="p-4" /><div class="p-4" /></template>`
+	},
+	{
+		// A `props` option's default stands in for a prop the element doesn't
+		// pass, read in the template by bare name or off `$props`; a prop
+		// without one leaves the variant's default.
+		code: `<script setup>import Default from './ui/options/Default.vue';\nimport Dollar from './ui/options/Dollar.vue';\nimport Listed from './ui/options/Listed.vue';</script>\n<template><Default class="text-lg" /><Dollar class="text-lg" /><Listed class="mt-2" /></template>`
 	}
 ]);
 
@@ -459,6 +465,20 @@ export const VUE_CROSS_FILE_INVALID = onPage('page.vue', [
 			restyle('mt-4', 'mt-8'),
 			restyle('mt-5', 'mt-8'),
 			restyle('mt-6', 'mt-8')
+		]
+	},
+	{
+		// A `props` option declares the props an element passes, and casts a
+		// `Boolean` one it leaves out to `false`. A name it doesn't declare, or
+		// any name when it can't be read in full, is no prop, and may select
+		// any value.
+		code: `<script setup>import Listed from './ui/options/Listed.vue';\nimport Flat from './ui/options/Flat.vue';\nimport Data from './ui/options/Data.vue';\nimport Spread from './ui/options/Spread.vue';\nimport Unlisted from './ui/options/Unlisted.vue';</script>\n<template><Listed size="lg" class="mt-2" /><Flat class="shadow-lg" /><Data size="lg" class="text-lg" /><Spread class="text-xl" /><Unlisted size="lg" class="text-2xl" /></template>`,
+		errors: [
+			restyle('mt-2', 'mt-8'),
+			restyle('shadow-lg', 'shadow'),
+			restyle('text-lg', 'text-sm'),
+			restyle('text-xl', 'text-sm'),
+			restyle('text-2xl', 'text-sm')
 		]
 	},
 	{

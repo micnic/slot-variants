@@ -695,8 +695,8 @@ export const createForwardingScan = (
 	// The class props each object spread into an element's attributes passes,
 	// read once for the attributes after it and once to visit them.
 	const spreadClasses = new WeakMap<Node, ReadonlyMap<string, Node>>();
-	// The props a Vue `<script setup>` declares, which its template reads by
-	// name.
+	// The props a Vue component declares, through `<script setup>` or a
+	// `props` option, which its template reads by name.
 	let templateProps: PropsObject | null = null;
 
 	// The values `const` declarations hold, read wherever the name is used.
@@ -833,9 +833,9 @@ export const createForwardingScan = (
 	const getPropsObject = (node: Identifier): PropsObject | null =>
 		lookupBinding(propsObjects, ctx.variableOf(node));
 
-	// The properties of an object a call is handed.
+	// The properties of an object a call or an option is handed.
 	const readObjectArgument = (
-		arg: CallExpression['arguments'][number] | undefined
+		arg: Node | undefined
 	): ReadonlyMap<string, Node> => {
 		if (arg === undefined) {
 			return NO_DEFAULTS;
@@ -886,10 +886,31 @@ export const createForwardingScan = (
 		return result;
 	};
 
+	// The defaults a runtime props declaration gives: each prop's `default`,
+	// or `false` for a `Boolean` prop without one, as Vue casts it.
+	const readRuntimeDefaults = (
+		declaration: Node | undefined
+	): ReadonlyMap<string, Node> => {
+		const result = new Map<string, Node>();
+
+		for (const [prop, value] of readObjectArgument(declaration)) {
+			const options = ctx.resolve(value);
+			const fallback = getProperties(options).get('default');
+
+			if (fallback !== undefined) {
+				result.set(prop, fallback);
+			} else if (declaresBoolean(options)) {
+				result.set(prop, ABSENT_BOOLEAN);
+			}
+		}
+
+		return result;
+	};
+
 	// The defaults a props source declares: `withDefaults()`'s second
-	// argument, or each `default` of a `defineProps()` runtime declaration,
-	// where a `Boolean` prop without one defaults to `false` — or a `boolean`
-	// one of a type-based declaration, under `withDefaults()` too.
+	// argument, or those of a `defineProps()` runtime declaration — and
+	// `false` for each `boolean` prop of a type-based declaration without
+	// one, under `withDefaults()` too.
 	const readSourceDefaults = (
 		name: string,
 		call: CallExpression
@@ -904,20 +925,7 @@ export const createForwardingScan = (
 			return NO_DEFAULTS;
 		}
 
-		const result = new Map<string, Node>();
-
-		for (const [prop, value] of readObjectArgument(declaration)) {
-			const options = ctx.resolve(value);
-			const fallback = getProperties(options).get('default');
-
-			if (fallback !== undefined) {
-				result.set(prop, fallback);
-			} else if (declaresBoolean(options)) {
-				result.set(prop, ABSENT_BOOLEAN);
-			}
-		}
-
-		return withTypedBooleans(result, call);
+		return withTypedBooleans(readRuntimeDefaults(declaration), call);
 	};
 
 	// A view of a props object a call is handed as its argument `index`: the
@@ -1162,22 +1170,34 @@ export const createForwardingScan = (
 		return scope !== null && findVariable(scope, node.name) === null;
 	};
 
-	// `$attrs` in a Vue template: the attributes the component is passed,
-	// unless a binding of that name shadows it.
-	const readTemplateAttrs = (node: Identifier): PropsObject | null => {
-		if (node.name !== '$attrs' || !isUnboundTemplateName(node)) {
+	// `$attrs` in a Vue template, the attributes the component is passed, or
+	// `$props`, the props it declares, unless a binding of that name shadows
+	// it.
+	const readTemplateGlobal = (node: Identifier): PropsObject | null => {
+		const { name } = node;
+
+		if (
+			(name !== '$attrs' && name !== '$props') ||
+			!isUnboundTemplateName(node)
+		) {
 			return null;
 		}
 
-		return attrsProps();
+		if (name === '$attrs') {
+			return attrsProps();
+		}
+
+		return templateProps;
 	};
 
-	// The props object a name refers to, or `$attrs` in a Vue template.
+	// The props object a name refers to, or `$attrs` or `$props` in a Vue
+	// template.
 	const getPropsOrAttrs = (node: Identifier): PropsObject | null =>
-		getPropsObject(node) ?? readTemplateAttrs(node);
+		getPropsObject(node) ?? readTemplateGlobal(node);
 
-	// The props object a member read is off, or `$attrs` in a Vue template,
-	// and the prop it names, which a computed key names when it's static.
+	// The props object a member read is off, or `$attrs` or `$props` in a Vue
+	// template, and the prop it names, which a computed key names when it's
+	// static.
 	const readMember = (node: MemberExpression): MemberRead | null => {
 		// Read through type-only wrappers: `props!.size`, `(props as P).size`
 		const object = unwrapExpression(node.object);
@@ -1230,10 +1250,14 @@ export const createForwardingScan = (
 	};
 
 	// A name a Vue template reads that no `<script>` or template binding
-	// declares: a prop `defineProps()` declares, which the template reaches
-	// by name.
+	// declares: a prop `defineProps()` or a `props` option declares, which the
+	// template reaches by name.
 	const readTemplateProp = (node: Identifier): PropRead | null => {
-		if (templateProps === null || !isUnboundTemplateName(node)) {
+		if (
+			templateProps === null ||
+			lacksProp(templateProps, node.name) ||
+			!isUnboundTemplateName(node)
+		) {
 			return null;
 		}
 
@@ -1536,10 +1560,53 @@ export const createForwardingScan = (
 		});
 	};
 
+	// The names a runtime props declaration gives, or null when it can't be
+	// read in full.
+	const readDeclaredNames = (
+		declaration: Node
+	): ReadonlySet<string> | null => {
+		const resolved = ctx.resolve(declaration);
+
+		if (resolved.type === 'ObjectExpression') {
+			const properties = getStrictProperties(resolved);
+
+			if (properties === null) {
+				return null;
+			}
+
+			return new Set(properties.keys());
+		}
+
+		const { keys, complete } = readKeyList(resolved);
+
+		if (!complete) {
+			return null;
+		}
+
+		return new Set(keys);
+	};
+
+	// The props a `props` option declares, as its template reads them: only
+	// those it names, with their defaults. Null when it can't be read in full,
+	// as any name the template reads may then be a prop or come from
+	// elsewhere (`data()`, `computed`, what `setup()` returns).
+	const readOptionsProps = (declaration: Node): PropsObject | null => {
+		const names = readDeclaredNames(declaration);
+
+		if (names === null) {
+			return null;
+		}
+
+		return {
+			...wholeProps(sourceCode.ast, readRuntimeDefaults(declaration)),
+			picked: names
+		};
+	};
+
 	// A Vue component's options (`defineOptions()`, `defineComponent()` or
 	// the default export): an `inheritAttrs` that isn't `true` keeps the
-	// undeclared attributes off its root element, and `props` may declare
-	// `class`.
+	// undeclared attributes off its root element, and `props` declares the
+	// props its template reads, which may include `class`.
 	const recordComponentOptions = (options: Node) => {
 		const properties = getProperties(ctx.resolve(options));
 		const inherit = properties.get('inheritAttrs');
@@ -1553,6 +1620,7 @@ export const createForwardingScan = (
 
 		if (props !== undefined) {
 			addDeclaredProps(props);
+			templateProps = readOptionsProps(props);
 		}
 	};
 

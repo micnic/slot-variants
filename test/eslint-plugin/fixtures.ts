@@ -383,6 +383,54 @@ for (const [name, declaration] of [
 	);
 }
 
+// The Options API spelling of props: a `props` option, read in the template
+// by bare name or off `$props`. Only a name it declares is a prop, and only
+// when every one can be read: any other name the template reads may come from
+// `data()`, `computed` or what `setup()` returns.
+for (const [name, config, options, read] of [
+	[
+		'Default',
+		BARE_CONFIG,
+		"{ props: { size: { type: String, default: 'lg' } } }",
+		'sized({ size })'
+	],
+	[
+		'Dollar',
+		BARE_CONFIG,
+		"defineComponent({ props: { size: { default: 'lg' } } })",
+		'sized({ size: $props.size })'
+	],
+	['Listed', BARE_CONFIG, "{ props: ['size'] }", 'sized({ size })'],
+	[
+		'Flat',
+		FLAT_CONFIG,
+		'{ props: { flat: Boolean } }',
+		'flat({ flat: $props.flat })'
+	],
+	[
+		'Data',
+		BARE_CONFIG,
+		"{ props: ['label'], data: () => ({ size: 'lg' }) }",
+		'sized({ size })'
+	],
+	[
+		'Spread',
+		BARE_CONFIG,
+		"{ props: { ...shared, size: { default: 'lg' } } }",
+		'sized({ size })'
+	],
+	['Unlisted', BARE_CONFIG, "{ props: ['size', name] }", 'sized({ size })']
+]) {
+	writeFixture(
+		`ui/options/${name}.vue`,
+		`<script>
+	${config}
+	export default ${options};
+	</script>
+	<template><b :class="${read}">x</b></template>`
+	);
+}
+
 writeFixture(
 	'ui/Plain.svelte',
 	'<script>let { id } = $props();</script>\n<i {id}></i>'

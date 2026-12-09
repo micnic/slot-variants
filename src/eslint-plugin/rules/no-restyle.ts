@@ -40,15 +40,17 @@ import { canPairParts, createLiteralReporter } from '../analyzer/restyle.ts';
  * prop (`button({ size, class: className })`) takes the value the element
  * passes it (`<Button size="sm" />`); when the element passes none, the
  * prop's default — from destructuring (`{ size = 'sm' }`), Vue's
- * `withDefaults()` or `defineProps()` `default`, or Solid's `merge()` —
- * or else the variant's. The prop is read off a function component's first
- * parameter, destructured (with or without a default) or as a whole props
- * object, including one destructured or renamed in the component body
- * (`const { className } = props`) and an object derived from it (Solid's
- * `merge`, `omit`); a wrapper call like `forwardRef()` or `memo()` around the
- * function is looked through. A Svelte or Vue single-file component
- * is a component too, its props coming from `$props()`, `defineProps()` (bare
- * or under `withDefaults()`) or `useAttrs()` at the top level of its script.
+ * `withDefaults()` or a `default` in `defineProps()` or the `props` option,
+ * or Solid's `merge()` — or else the variant's. The prop is read off a
+ * function component's first parameter, destructured (with or without a
+ * default) or as a whole props object, including one destructured or renamed
+ * in the component body (`const { className } = props`) and an object derived
+ * from it (Solid's `merge`, `omit`); a wrapper call like `forwardRef()` or
+ * `memo()` around the function is looked through. A Svelte or Vue single-file
+ * component is a component too, its props coming from `$props()`,
+ * `defineProps()` (bare or under `withDefaults()`) or `useAttrs()` at the top
+ * level of its script, or a Vue component's `props` option, which its
+ * template reads by name or off `$props`.
  *
  * A component imported from another module is followed to the file that
  * declares it, through any re-export or barrel file in between. Relative
