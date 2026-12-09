@@ -246,6 +246,12 @@ const SOLID_MEMO: ImportSource = {
 	exportName: 'createMemo'
 };
 
+// React's `useMemo()`, a value read as it is.
+const REACT_MEMO: ImportSource = {
+	specifier: 'react',
+	exportName: 'useMemo'
+};
+
 const NO_PRESETS: Presets = new Map();
 
 const NO_INHERITED: Inherited = {
@@ -1325,20 +1331,48 @@ export const getMemberKey = (
 	return node.property.name;
 };
 
-// What a reactive wrapper's function computes: an arrow's expression body.
-// Null for anything else, as a block body may compute anything.
-const getArrowBody = (fn: Node | undefined): Node | null => {
+// What a reactive wrapper's getter returns, where that is plain to see: an
+// arrow's expression body, or the `return` closing a function body that only
+// declares names before it. Null for anything else, as another statement may
+// return first or change what is returned.
+const getReturnedValue = (fn: Node | undefined): Node | null => {
 	if (
-		fn?.type !== 'ArrowFunctionExpression' ||
-		fn.body.type === 'BlockStatement'
+		fn?.type !== 'ArrowFunctionExpression' &&
+		fn?.type !== 'FunctionExpression'
 	) {
 		return null;
 	}
 
-	return fn.body;
+	if (fn.body.type !== 'BlockStatement') {
+		return fn.body;
+	}
+
+	const statements = fn.body.body;
+	const last = statements.at(-1);
+
+	if (
+		last?.type !== 'ReturnStatement' ||
+		!statements
+			.slice(0, -1)
+			.every((statement) => statement.type === 'VariableDeclaration')
+	) {
+		return null;
+	}
+
+	return last.argument ?? null;
 };
 
-// The value a framework function computes, read through `fn`'s arrow: null
+// The getter a wrapper is handed: the argument itself, or the `get` of an
+// object, as Vue's writable `computed({ get, set })` takes it.
+const getGetter = (arg: Node | undefined): Node | undefined => {
+	if (arg?.type === 'ObjectExpression') {
+		return getProperties(arg).get('get');
+	}
+
+	return arg;
+};
+
+// The value a framework function computes, read through its getter: null
 // unless `value` calls the function `source` names, imported under any name.
 const readFrameworkCall = (
 	value: Node,
@@ -1368,7 +1402,7 @@ const readFrameworkCall = (
 		return null;
 	}
 
-	return getArrowBody(value.arguments[0]);
+	return getReturnedValue(getGetter(value.arguments[0]));
 };
 
 // The value a Svelte `$derived(x)` or `$derived.by(() => x)` rune holds.
@@ -1390,7 +1424,7 @@ const readDerived = (value: Node, ctx: StyledContext): Node | null => {
 		callee.object.name === '$derived' &&
 		getMemberKey(callee, ctx) === 'by'
 	) {
-		return getArrowBody(argument);
+		return getReturnedValue(argument);
 	}
 
 	return null;
@@ -1398,8 +1432,9 @@ const readDerived = (value: Node, ctx: StyledContext): Node | null => {
 
 /**
  * The expression a reactive wrapper of a value stands for where `node` reads
- * it: a Svelte `$derived`, a Vue `computed` in its template or through
- * `.value`, or a Solid `createMemo` accessor's call. Null for any other read.
+ * it: a Svelte `$derived` or a React `useMemo`, a Vue `computed` in its
+ * template or through `.value`, or a Solid `createMemo` accessor's call. Null
+ * for any other read.
  */
 const getReactiveSource = (node: Node, ctx: StyledContext): Node | null => {
 	if (
@@ -1427,7 +1462,7 @@ const getReactiveSource = (node: Node, ctx: StyledContext): Node | null => {
 		return readFrameworkCall(value, VUE_COMPUTED, ctx);
 	}
 
-	return readDerived(value, ctx);
+	return readDerived(value, ctx) ?? readFrameworkCall(value, REACT_MEMO, ctx);
 };
 
 /**

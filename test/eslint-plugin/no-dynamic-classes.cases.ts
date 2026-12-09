@@ -15,6 +15,8 @@ export const NO_DYNAMIC_CLASSES_VALID = [
 		"import Parent from './parent';\nsv({ extend: Parent, variants: { a: { b: { header: 'y' } } } });",
 	// A result held in a Solid `createMemo` is read through its accessor.
 	"import { sv, cn } from 'slot-variants';\nimport { createMemo } from 'solid-js';\nconst card = sv({ slots: { head: 'px-4' } });\nconst classes = createMemo(() => card());\ncn(classes().head, 'px-8');",
+	// So is one held in a React `useMemo`, read as it is.
+	"import { sv, cn } from 'slot-variants';\nimport { useMemo } from 'react';\nconst card = sv({ slots: { head: 'px-4' } });\nfunction Card() {\n\tconst classes = useMemo(() => card(), []);\n\treturn cn(classes.head, 'px-8');\n}",
 	// A config declaring only the `base` slot, or no slots, still takes slot
 	// objects, and its result is a class string, groups or not.
 	IMPORT +
@@ -306,6 +308,15 @@ export const NO_DYNAMIC_CLASSES_INVALID = [
 		// completes the `w-` before it.
 		code: IMPORT_CN + "cn(`w-\\\n${c ? '2' : '4'}`);",
 		errors: 1
+	},
+	{
+		// A getter is only read through when what it returns is plain: not
+		// past another statement that may return first, nor through a bare
+		// `return`, an empty body, an object without a `get`, or no getter.
+		code:
+			IMPORT_SV_CN +
+			"import { createMemo } from 'solid-js';\nconst card = sv({ base: 'p-2', variants: {} });\nconst a = createMemo(() => {\n\tif (x) return 'flex';\n\treturn card();\n});\nconst b = createMemo(() => {\n\treturn;\n});\nconst c = createMemo(() => {});\nconst d = createMemo({ set() {} });\nconst e = createMemo();\ncn(a(), b(), c(), d(), e());",
+		errors: 5
 	},
 	{
 		// Only a `void` of a literal is surely `undefined`.

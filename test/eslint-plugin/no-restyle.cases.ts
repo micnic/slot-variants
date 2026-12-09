@@ -93,6 +93,9 @@ export const RESTYLE_VALID = [
 		"const button = sv({ base: 'p-2', variants: {} });\nfunction Btn(props) { return <button className={button({ ...props, className: 'shadow' })} />; }\n<Btn className=\"p-4\" />;",
 	IMPORT +
 		'const button = sv({ base: \'p-2\', variants: {} });\nfunction Btn(props) { return <button className={button({ ...{ ...props }, class: undefined })} />; }\n<Btn class="p-4" />;',
+	// A `useMemo` that isn't React's isn't read as the result it computes.
+	IMPORT_SV_CN +
+		"import { useMemo } from './own';\nconst card = sv({ base: 'p-2', variants: {} });\nfunction Card() {\n\tconst mine = useMemo(() => card(), []);\n\treturn <div className={cn(mine, 'p-4')} />;\n}",
 	// A `createMemo` that isn't Solid's, or whose accessor is passed
 	// arguments, isn't read as the result it computes.
 	IMPORT_SV_CN +
@@ -544,10 +547,10 @@ export const RESTYLE_VUE_VALID = [
 		filename: 'a.vue'
 	},
 	// A `computed` read in the script without `.value` is the ref, not the
-	// result; a `computed` that isn't Vue's, or whose function has a block
-	// body, isn't read either.
+	// result; a `computed` that isn't Vue's, or has no getter, isn't read
+	// either.
 	{
-		code: `<script setup>import { computed } from 'vue';\nimport { computed as own } from './own';\nimport { sv, cn } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst classes = computed(() => card());\nconst mine = own(() => card());\nconst block = computed(() => { return card(); });\nconst empty = computed();\nconst x = cn(classes.base, 'p-4');</script>\n<template><div :class="[mine.base, 'p-4']">a</div><div :class="[block.base, 'p-4']">b</div><div :class="[empty.base, 'p-4']">c</div></template>`,
+		code: `<script setup>import { computed } from 'vue';\nimport { computed as own } from './own';\nimport { sv, cn } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst classes = computed(() => card());\nconst mine = own(() => card());\nconst empty = computed();\nconst x = cn(classes.base, 'p-4');</script>\n<template><div :class="[mine.base, 'p-4']">a</div><div :class="[empty.base, 'p-4']">b</div></template>`,
 		filename: 'a.vue'
 	},
 	{
@@ -655,6 +658,26 @@ export const RESTYLE_INVALID = [
 		code:
 			IMPORT_SV_CN +
 			"import { createMemo } from 'solid-js';\nconst card = sv({ base: 'p-2', slots: { head: 'px-4' } });\nfunction Card(props) {\n\tconst classes = createMemo(() => card({ class: props.class }));\n\treturn <div class={cn(classes().base, 'p-4')}><i class={`${classes().head} px-8`} /></div>;\n}",
+		errors: [restyle('p-4', 'p-2'), restyle('px-8', 'px-4', 'head')]
+	},
+	{
+		// A getter with a block body is read through the one `return` that
+		// closes it, after any names it declares, an arrow or not.
+		code:
+			IMPORT_SV_CN +
+			"import { createMemo } from 'solid-js';\nimport { useMemo } from 'react';\nconst card = sv({ base: 'p-2', slots: { head: 'px-4' } });\nfunction Card() {\n\tconst a = createMemo(() => {\n\t\tconst c = card();\n\t\treturn c;\n\t});\n\tconst b = createMemo(function () {\n\t\treturn card();\n\t});\n\tconst m = useMemo(() => {\n\t\treturn card();\n\t}, []);\n\treturn <div class={cn(a().base, 'p-4')}><i class={cn(b().head, 'px-8')} /><b class={cn(m.base, 'p-6')} /></div>;\n}",
+		errors: [
+			restyle('p-4', 'p-2'),
+			restyle('px-8', 'px-4', 'head'),
+			restyle('p-6', 'p-2')
+		]
+	},
+	{
+		// A React `useMemo` result reads like the result itself, as does a
+		// class list it holds.
+		code:
+			IMPORT_SV_CN +
+			"import { useMemo } from 'react';\nconst card = sv({ base: 'p-2', slots: { head: 'px-4' } });\nfunction Card({ className }) {\n\tconst classes = useMemo(() => card({ class: className }), [className]);\n\tconst list = useMemo(() => cn(classes.base, 'flex'), [classes]);\n\treturn <div className={cn(list, 'p-4')}><i className={`${classes.head} px-8`} /></div>;\n}",
 		errors: [restyle('p-4', 'p-2'), restyle('px-8', 'px-4', 'head')]
 	},
 	{
@@ -2044,6 +2067,12 @@ right({ class: 'p-4' });`,
 });
 
 export const RESTYLE_SVELTE_INVALID = [
+	// A `$derived.by` getter with a block body is read through its `return`.
+	{
+		code: `<script>import { sv, cn } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst lazy = $derived.by(() => {\n\treturn card();\n});</script>\n<div class={cn(lazy, 'p-4')}>a</div>`,
+		filename: 'a.svelte',
+		errors: [restyle('p-4', 'p-2')]
+	},
 	// A result held in `$derived` or `$derived.by` reads like the result
 	// itself.
 	{
@@ -2084,6 +2113,17 @@ export const RESTYLE_SVELTE_INVALID = [
 ];
 
 export const RESTYLE_VUE_INVALID = [
+	// A `computed` getter is read with a block body too, and out of the
+	// object a writable `computed` takes, as a method or not.
+	{
+		code: `<script setup>import { computed } from 'vue';\nimport { sv, cn } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst a = computed(() => {\n\treturn card();\n});\nconst b = computed({ get: () => card(), set() {} });\nconst c = computed({ get() {\n\treturn card();\n} });</script>\n<template><div :class="cn(a, 'p-4')">a</div><div :class="cn(b, 'p-6')">b</div><div :class="cn(c, 'p-8')">c</div></template>`,
+		filename: 'a.vue',
+		errors: [
+			restyle('p-4', 'p-2'),
+			restyle('p-6', 'p-2'),
+			restyle('p-8', 'p-2')
+		]
+	},
 	// A `computed` result reads like the result itself in the template, and
 	// through `.value` in the script.
 	{
