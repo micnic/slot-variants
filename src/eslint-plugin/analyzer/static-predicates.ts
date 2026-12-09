@@ -28,15 +28,15 @@ export const isUndefinedValue = (node: Node): boolean => {
 export const isNullLiteral = (node: Node): boolean =>
 	node.type === 'Literal' && node.raw === 'null';
 
+// Whether a value is written as `null`, `undefined` or a `void` of a literal.
+export const isNullishValue = (node: Node): boolean =>
+	isUndefinedValue(node) || isNullLiteral(node);
+
 // A placeholder `cn()` skips wherever it's written: `undefined`, `null` or a
 // boolean, as a condition leaves behind.
-export const isSkippedClassValue = (node: Node): boolean => {
-	return (
-		isNullLiteral(node) ||
-		isUndefinedValue(node) ||
-		(node.type === 'Literal' && typeof node.value === 'boolean')
-	);
-};
+export const isSkippedClassValue = (node: Node): boolean =>
+	isNullishValue(node) ||
+	(node.type === 'Literal' && typeof node.value === 'boolean');
 
 // A value present and not `undefined` once read: a property left `undefined`
 // is one that isn't set.

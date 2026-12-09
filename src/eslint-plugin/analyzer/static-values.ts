@@ -11,8 +11,7 @@ import { getKeyName } from './config-keys.ts';
 import { resolveEnteredValue, resolveStaticValue } from './const-bindings.ts';
 import {
 	collectSlotKeyedProperties,
-	getConfigProperties,
-	getStrictProperties
+	getConfigProperties
 } from './properties.ts';
 import {
 	isSkippedClassValue,
@@ -240,25 +239,6 @@ const forEachResolvedElement = (
 	);
 };
 
-// A slot-keyed record's values, keyed by the config's slot names, or by any
-// static keys when those can't all be read; null for anything else.
-const readSlotKeyed = (
-	node: Node,
-	slotNames: SlotNames
-): ReadonlyMap<string, Node> | null => {
-	if (slotNames !== null) {
-		return collectSlotKeyedProperties(node, slotNames);
-	}
-
-	const properties = getStrictProperties(node);
-
-	if (properties === null || properties.size === 0) {
-		return null;
-	}
-
-	return properties;
-};
-
 // A slot-keyed record holds one class value per slot; anything else is a plain
 // class value.
 const checkVariantBranchValue = (
@@ -267,7 +247,7 @@ const checkVariantBranchValue = (
 	slotNames: SlotNames
 ) => {
 	const node = resolveStaticValue(raw, context.sourceCode);
-	const slotKeyed = readSlotKeyed(node, slotNames);
+	const slotKeyed = collectSlotKeyedProperties(node, slotNames);
 
 	if (slotKeyed) {
 		for (const value of slotKeyed.values()) {

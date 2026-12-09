@@ -1,6 +1,9 @@
 import type { Scope } from 'eslint';
 import type { Node, VariableDeclarator } from 'estree';
-import { isTransparentWrapper } from './const-bindings.ts';
+import {
+	isExportedDeclaration,
+	isTransparentWrapper
+} from './const-bindings.ts';
 import { isStaticTernaryTemplate } from './static-predicates.ts';
 import type { StyledContext } from './styled-values.ts';
 
@@ -56,11 +59,7 @@ const readsAsClassesOnly = (
 ): boolean => {
 	const { sourceCode } = ctx;
 
-	if (
-		sourceCode
-			.getAncestors(declarator)
-			.some((node) => node.type === 'ExportNamedDeclaration')
-	) {
+	if (isExportedDeclaration(sourceCode, declarator)) {
 		return false;
 	}
 

@@ -24,12 +24,13 @@ import {
 import {
 	isDefinedValue,
 	isLiteralTrue,
-	isNullLiteral,
+	isNullishValue,
 	isUndefinedValue,
 	namesParents
 } from './static-predicates.ts';
 import {
 	COMPOUND_NON_MATCHER_KEYS,
+	createBaseContext,
 	extractTokens,
 	forEachStaticItem,
 	forEachStringLiteralElement,
@@ -38,7 +39,6 @@ import {
 	isBooleanShorthandVariant
 } from './token-extraction.ts';
 import {
-	EMPTY_MATCHERS,
 	type Entry,
 	type EntryRemedy,
 	indexEntriesBySlotAndToken,
@@ -384,12 +384,40 @@ const applySharedTokensFixPlan = (
 // suggestion. So is a lift in a config extending others, whose values of the
 // variant it can't see, or one others in the file extend, which may add values
 // or a default of their own.
+const getLiftMessageId = (
+	coverage: VariantCoverage,
+	{ suggestOnly, inherits, extended }: SharedTokensScope
+): string | null => {
+	if (extended) {
+		return 'liftSharedExtended';
+	}
+
+	// Both caveats hold for a defaulted variant of a config extending others
+	if (coverage === 'default' && inherits) {
+		return 'liftSharedDefaultInherited';
+	}
+
+	if (coverage === 'default') {
+		return 'liftShared';
+	}
+
+	if (inherits) {
+		return 'liftSharedInherited';
+	}
+
+	if (suggestOnly) {
+		return 'liftSharedOrder';
+	}
+
+	return null;
+};
+
 const getSharedTokensRemedy = (
 	plan: SharedTokensFixPlan | null,
 	coverage: VariantCoverage,
 	variantKey: string,
 	slot: string,
-	{ suggestOnly, inherits, extended }: SharedTokensScope
+	scope: SharedTokensScope
 ): EntryRemedy => {
 	if (plan === null) {
 		return {};
@@ -397,32 +425,15 @@ const getSharedTokensRemedy = (
 
 	const fix: Rule.ReportFixer = (fixer) =>
 		applySharedTokensFixPlan(fixer, plan);
-	const data = { variant: variantKey, slot };
+	const messageId = getLiftMessageId(coverage, scope);
 
-	if (extended) {
-		return { suggest: [{ messageId: 'liftSharedExtended', data, fix }] };
+	if (messageId === null) {
+		return { fix };
 	}
 
-	// Both caveats hold for a defaulted variant of a config extending others
-	if (coverage === 'default' && inherits) {
-		return {
-			suggest: [{ messageId: 'liftSharedDefaultInherited', data, fix }]
-		};
-	}
-
-	if (coverage === 'default') {
-		return { suggest: [{ messageId: 'liftShared', data, fix }] };
-	}
-
-	if (inherits) {
-		return { suggest: [{ messageId: 'liftSharedInherited', data, fix }] };
-	}
-
-	if (suggestOnly) {
-		return { suggest: [{ messageId: 'liftSharedOrder', data, fix }] };
-	}
-
-	return { fix };
+	return {
+		suggest: [{ messageId, data: { variant: variantKey, slot }, fix }]
+	};
 };
 
 // Plans a fix that lifts every shared token of one (variant, slot) pair out
@@ -541,13 +552,10 @@ const collectVariantTokensByValue = (
 
 		// Each value's tokens are compared as a whole, so their source is
 		// never read.
-		extractTokens(valueNode, {
-			slot: 'base',
-			source: EMPTY_MATCHERS,
-			slotNames,
-			entries,
-			sourceCode
-		});
+		extractTokens(
+			valueNode,
+			createBaseContext(entries, sourceCode, slotNames)
+		);
 
 		tokensByValue.push(indexEntriesBySlotAndToken(entries));
 	}
@@ -934,11 +942,8 @@ export const analyzeSharedTokens = (
 	const canLiftInto = (node: Node) =>
 		canEdit(node) && getRawLiteralTokens(sourceCode, node) !== null;
 
-	const isUnsetBase = (node: Node) => {
-		const value = resolveStaticValue(node, sourceCode);
-
-		return isUndefinedValue(value) || isNullLiteral(value);
-	};
+	const isUnsetBase = (node: Node) =>
+		isNullishValue(resolveStaticValue(node, sourceCode));
 
 	// A target is rewritten inside any type-only wrapper around it, and only
 	// where it may be edited.

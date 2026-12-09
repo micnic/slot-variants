@@ -436,7 +436,6 @@ export type CompiledConfig = {
 	base: string;
 	slots: Slots;
 	slotEntries: readonly SlotEntry[];
-	slotKeys: ReadonlySet<string>;
 	targetKeys: ReadonlySet<string>;
 	originalGroups: RuntimeGroups;
 	groups: CompiledGroups;
@@ -1070,7 +1069,7 @@ export type RawConfig = {
 	presets?: RuntimePresets | undefined;
 	cacheSize?: number | undefined;
 	introspection?: MaybeIntrospection;
-	postProcess?: ((className: string) => string) | undefined;
+	postProcess?: PostProcess | undefined;
 };
 
 type RawCompoundVariants = NonNullable<RawConfig['compoundVariants']>;

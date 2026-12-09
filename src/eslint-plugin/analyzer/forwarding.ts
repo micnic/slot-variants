@@ -2,6 +2,7 @@ import type { Rule, Scope } from 'eslint';
 import type {
 	ArrayPattern,
 	CallExpression,
+	ExportDefaultDeclaration,
 	Identifier,
 	MemberExpression,
 	Node,
@@ -20,7 +21,6 @@ import {
 	getConstDefInit,
 	getLookupScope,
 	getModuleScope,
-	isComponentFunction,
 	isInTemplate,
 	resolveArray,
 	unwrapExpression
@@ -217,6 +217,9 @@ type VariantProps = Pick<ForwardTarget, 'variantProps' | 'optionalProps'>;
 
 // A prop read off a props object by name: `props.size`.
 type MemberRead = { source: PropsObject; prop: string };
+
+// A name read through type-only wrappers, and the props object it refers to.
+type PropsName = { node: Identifier; source: PropsObject };
 
 // A position found during the walk, read once the walk is over — so an import
 // or a props declaration written below its use (a Svelte template above its
@@ -990,18 +993,22 @@ export const createForwardingScan = (
 	const getPropsSource = (init: CallExpression): PropsObject | null => {
 		const { callee } = init;
 
-		if (callee.type === 'Identifier' && callee.name === 'useAttrs') {
+		if (callee.type !== 'Identifier') {
+			return null;
+		}
+
+		if (callee.name === 'useAttrs') {
 			return attrsProps();
 		}
 
-		if (callee.type === 'Identifier' && PROPS_SOURCES.has(callee.name)) {
+		if (PROPS_SOURCES.has(callee.name)) {
 			return wholeProps(
 				sourceCode.ast,
 				readSourceDefaults(callee.name, init)
 			);
 		}
 
-		if (callee.type !== 'Identifier' || !PROPS_VIEWS.has(callee.name)) {
+		if (!PROPS_VIEWS.has(callee.name)) {
 			return null;
 		}
 
@@ -1190,30 +1197,41 @@ export const createForwardingScan = (
 		return templateProps;
 	};
 
-	// The props object a name refers to, or `$attrs` or `$props` in a Vue
-	// template.
-	const getPropsOrAttrs = (node: Identifier): PropsObject | null =>
-		getPropsObject(node) ?? readTemplateGlobal(node);
+	// The props object a name refers to, read through type-only wrappers
+	// (`props!`, `props as P`), or `$attrs` or `$props` in a Vue template.
+	const readPropsName = (value: Node): PropsName | null => {
+		const node = unwrapExpression(value);
 
-	// The props object a member read is off, or `$attrs` or `$props` in a Vue
-	// template, and the prop it names, which a computed key names when it's
-	// static.
-	const readMember = (node: MemberExpression): MemberRead | null => {
-		// Read through type-only wrappers: `props!.size`, `(props as P).size`
-		const object = unwrapExpression(node.object);
-		const prop = getMemberKey(node, ctx);
-
-		if (prop === null || object.type !== 'Identifier') {
+		if (node.type !== 'Identifier') {
 			return null;
 		}
 
-		const source = getPropsOrAttrs(object);
+		const source = getPropsObject(node) ?? readTemplateGlobal(node);
 
 		if (source === null) {
 			return null;
 		}
 
-		return { source, prop };
+		return { node, source };
+	};
+
+	// The props object a member read is off, or `$attrs` or `$props` in a Vue
+	// template, and the prop it names, which a computed key names when it's
+	// static.
+	const readMember = (node: MemberExpression): MemberRead | null => {
+		const prop = getMemberKey(node, ctx);
+
+		if (prop === null) {
+			return null;
+		}
+
+		const found = readPropsName(node.object);
+
+		if (found === null) {
+			return null;
+		}
+
+		return { source: found.source, prop };
 	};
 
 	// The value a props object forces over the element's for a prop read off
@@ -1302,19 +1320,13 @@ export const createForwardingScan = (
 		// Read by name, not resolved: a `const` holding a view of the props
 		// (`omit(props, …)`) is a props object of its own, unlike its call;
 		// so is `$attrs` in a Vue template.
-		const node = unwrapExpression(value);
+		const found = readPropsName(value);
 
-		if (node.type !== 'Identifier') {
+		if (found === null || found.source.component !== component) {
 			return null;
 		}
 
-		const source = getPropsOrAttrs(node);
-
-		if (source === null || source.component !== component) {
-			return null;
-		}
-
-		return source;
+		return found.source;
 	};
 
 	// The props none of a call's spreads of `component`'s props carries: the
@@ -1665,18 +1677,13 @@ export const createForwardingScan = (
 		spread: Node,
 		order: PropsOrder
 	): MemberExpression | null => {
-		const object = unwrapExpression(spread);
+		const found = readPropsName(spread);
 
-		if (object.type !== 'Identifier') {
+		if (found === null) {
 			return null;
 		}
 
-		const source = getPropsOrAttrs(object);
-
-		if (source === null) {
-			return null;
-		}
-
+		const { node: object, source } = found;
 		const setAfter = new Set(order.slice(order.indexOf(spread) + 1));
 		const carried = [...CLASS_ATTRIBUTES].filter(
 			(prop) => !lacksProp(source, prop) && !setAfter.has(prop)
@@ -2158,21 +2165,10 @@ export const createForwardingScan = (
 	};
 
 	const scriptVisitors = {
-		':function'(node: MarkupNode) {
-			if (isComponentFunction(node)) {
-				registerFunctionProps(node);
-			}
-		},
+		':function': registerFunctionProps,
 		VariableDeclarator: visitDeclarator,
 		CallExpression: visitCall,
-		ExportDefaultDeclaration(node: MarkupNode) {
-			/* c8 ignore next 3 -- the selector only matches this type */
-			if (node.type !== 'ExportDefaultDeclaration') {
-				return;
-			}
-
-			const { declaration } = node;
-
+		ExportDefaultDeclaration({ declaration }: ExportDefaultDeclaration) {
 			if (
 				declaration.type !== 'FunctionDeclaration' &&
 				declaration.type !== 'ClassDeclaration'

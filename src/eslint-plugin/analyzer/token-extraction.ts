@@ -60,7 +60,7 @@ export type NodeVisitor = (node: Node) => void;
  * A branch's condition, its leading `!`s and type-only wrappers read through,
  * and whether the branch renders when that condition holds.
  */
-export type BranchCondition = { condition: Node; holds: boolean };
+type BranchCondition = { condition: Node; holds: boolean };
 
 /**
  * The variant values a preset sets that can be read, and whether that is all
@@ -193,6 +193,19 @@ const pushQuasiTokens = (node: TemplateLiteral, sink: LiteralSink) => {
 	}
 };
 
+// A context whose tokens all land in the base slot, unconditioned.
+export const createBaseContext = (
+	entries: Entry[],
+	sourceCode: SourceCode,
+	slotNames = EMPTY_SLOT_NAMES
+): TokenExtractionContext => ({
+	slot: 'base',
+	source: EMPTY_MATCHERS,
+	slotNames,
+	entries,
+	sourceCode
+});
+
 // Exported for `no-restyle`, which reads the literal classes of a template
 // whose substitutions aren't static, so no other extraction covers them.
 export const pushBaseQuasiTokens = (
@@ -200,12 +213,7 @@ export const pushBaseQuasiTokens = (
 	entries: Entry[],
 	sourceCode: SourceCode
 ) => {
-	pushQuasiTokens(node, {
-		slot: 'base',
-		source: EMPTY_MATCHERS,
-		entries,
-		sourceCode
-	});
+	pushQuasiTokens(node, createBaseContext(entries, sourceCode));
 };
 
 // `text` is the literal's static (cooked) value, already read by the caller.
@@ -384,15 +392,6 @@ const extractRecordClassTokens = (
 	}
 };
 
-const extractRecordTokens = (
-	node: ObjectExpression,
-	context: TokenExtractionContext
-) => {
-	forEachRecordClass(node, (prop) => {
-		extractRecordClassTokens(prop, context);
-	});
-};
-
 const extractConditionalTokens = (
 	node: ConditionalExpression,
 	context: TokenExtractionContext
@@ -482,7 +481,9 @@ const extractCnStyleTokens = (
 	}
 
 	if (node.type === 'ObjectExpression') {
-		extractRecordTokens(node, context);
+		forEachRecordClass(node, (prop) => {
+			extractRecordClassTokens(prop, context);
+		});
 
 		return true;
 	}
@@ -538,17 +539,7 @@ export const extractCnTokens = (
 	entries: Entry[],
 	sourceCode: SourceCode
 ) => {
-	extractTokens(
-		node,
-		{
-			slot: 'base',
-			source: EMPTY_MATCHERS,
-			slotNames: EMPTY_SLOT_NAMES,
-			entries,
-			sourceCode
-		},
-		true
-	);
+	extractTokens(node, createBaseContext(entries, sourceCode), true);
 };
 
 /** The tokens of one class key of a cn()-style record, in the `base` slot. */
@@ -557,13 +548,7 @@ export const extractCnRecordClassTokens = (
 	entries: Entry[],
 	sourceCode: SourceCode
 ) => {
-	extractRecordClassTokens(prop, {
-		slot: 'base',
-		source: EMPTY_MATCHERS,
-		slotNames: EMPTY_SLOT_NAMES,
-		entries,
-		sourceCode
-	});
+	extractRecordClassTokens(prop, createBaseContext(entries, sourceCode));
 };
 
 // The tokens of a cn()-style argument list, all in the `base` slot.

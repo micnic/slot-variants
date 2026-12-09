@@ -173,17 +173,10 @@ const collectDefaultExport = (
 		add(DEFAULT_EXPORT, { kind: 'value', node: declaration });
 	}
 
-	// A named function or a re-exported binding is reached through the module
-	// scope, as is a named component handed to a wrapper (`memo(Impl)`); an
-	// anonymous function — bare, or inside a wrapper call like `forwardRef()`
-	// — has no name to look up, so the node itself is the target. Anything
-	// else a default export can be carries no component.
-	if (declaration.type === 'FunctionDeclaration' && declaration.id) {
-		add(DEFAULT_EXPORT, { kind: 'local', name: declaration.id.name });
-
-		return;
-	}
-
+	// A re-exported binding is reached through the module scope, as is a named
+	// component handed to a wrapper (`memo(Impl)`); a function — bare, or
+	// inside a wrapper call like `forwardRef()` — is the target itself.
+	// Anything else a default export can be carries no component.
 	const wrapped = findWrappedComponent(declaration);
 
 	if (wrapped === null) {

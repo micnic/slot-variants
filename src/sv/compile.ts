@@ -81,19 +81,17 @@ export const isReservedProp = (key: string) =>
 // therefore can't be named.
 const isReservedKey = (key: string) => key === 'slots' || isReservedProp(key);
 
-// A variant value is known by its string form, the same way runtime props are
-// looked up.
-const hasVariantValue = (
-	variantValues: NormalizedVariantValues,
-	value: RuntimeVariantValue
-) => hasOwn(variantValues, `${value}`);
-
 // Untyped callers can pass any value, but only these can name a variant value:
 // an array or object would match by its string form alone.
 const isVariantValue = (value: unknown): value is RuntimeVariantValue =>
 	typeof value === 'string' ||
 	typeof value === 'number' ||
 	typeof value === 'boolean';
+
+// Whether `value` names one of the variant's values, known by its string form,
+// the same way runtime props are looked up.
+const isKnownValue = (variantValues: NormalizedVariantValues, value: unknown) =>
+	isVariantValue(value) && hasOwn(variantValues, `${value}`);
 
 // A compound matcher value's lookup key, once it is known to name one of the
 // variant's values.
@@ -102,7 +100,7 @@ const toExpectedValue = (
 	value: unknown,
 	variantValues: NormalizedVariantValues
 ) => {
-	if (!isVariantValue(value) || !hasVariantValue(variantValues, value)) {
+	if (!isKnownValue(variantValues, value)) {
 		throw new Error(
 			`Compound matcher for variant "${variant}" has invalid value "${value}"`
 		);
@@ -438,7 +436,7 @@ const assertKnownDefaultVariants = (
 		}
 
 		// A default is emitted as a literal into the generated run function
-		if (!isVariantValue(value) || !hasVariantValue(variantValues, value)) {
+		if (!isKnownValue(variantValues, value)) {
 			throw new Error(
 				`Default variant "${variant}" has invalid value "${value}"`
 			);
@@ -468,10 +466,7 @@ const assertValidPresets = (
 				continue;
 			}
 
-			if (
-				!isVariantValue(value) ||
-				!hasVariantValue(variantValues, value)
-			) {
+			if (!isKnownValue(variantValues, value)) {
 				throw new Error(
 					`Preset "${presetName}" has invalid value "${value}" for variant "${variant}"`
 				);
@@ -725,7 +720,6 @@ export const compileConfig = (config: RawConfig): CompiledConfig => {
 		base,
 		slots,
 		slotEntries,
-		slotKeys,
 		targetKeys,
 		originalGroups: groups,
 		groups: resolvedGroups,

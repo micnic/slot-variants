@@ -1376,7 +1376,7 @@ const getGetter = (arg: Node | undefined): Node | undefined => {
 // The import a call's callee names: its own (`useMemo`), or a member read off
 // a module object (`React.useMemo`) — a namespace import, or the default one,
 // as React's default export holds its hooks too. Null for anything else.
-const getCalleeImport = (
+export const getCalleeImport = (
 	callee: CallExpression['callee'],
 	ctx: StyledContext
 ): ImportSource | null => {

@@ -313,7 +313,7 @@ const createVariantFn = (config: CompiledConfig) => {
 		variants: config.originalVariants,
 		variantKeys: keys(config.normalizedVariants),
 		slots: config.slots,
-		slotKeys: [...config.slotKeys],
+		slotKeys: config.slotEntries.map(([key]) => key),
 		groups: config.originalGroups,
 		groupKeys: [...config.groups.keys()],
 		defaultVariants: config.defaultVariants,

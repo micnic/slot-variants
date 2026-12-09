@@ -510,6 +510,15 @@ export const isWithinNode = (
 ): boolean =>
 	isRangeWithin(sourceCode.getRange(node), sourceCode.getRange(container));
 
+// Whether `node` is declared inside an `export` declaration.
+export const isExportedDeclaration = (
+	sourceCode: SourceCode,
+	node: Node
+): boolean =>
+	sourceCode
+		.getAncestors(node)
+		.some((ancestor) => ancestor.type === 'ExportNamedDeclaration');
+
 // Whether `arg` names a `const` holding `config` that nothing else reads: only
 // `arg` reads it, and it isn't exported to other modules.
 const readsUnsharedConst = (
@@ -535,9 +544,7 @@ const readsUnsharedConst = (
 
 	return (
 		reads.length === 1 &&
-		!sourceCode
-			.getAncestors(binding.def.node)
-			.some((node) => node.type === 'ExportNamedDeclaration')
+		!isExportedDeclaration(sourceCode, binding.def.node)
 	);
 };
 

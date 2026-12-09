@@ -3,7 +3,7 @@ import type { Node, ObjectExpression } from 'estree';
 import { getOrCreate } from '../map-utils.ts';
 import { getKeyName } from './config-keys.ts';
 import { resolveContainer, resolveEnteredValue } from './const-bindings.ts';
-import { isNullLiteral, isUndefinedValue } from './static-predicates.ts';
+import { isNullishValue } from './static-predicates.ts';
 
 export type GroupSlots = ReadonlyMap<string, ReadonlyArray<string>>;
 
@@ -192,13 +192,13 @@ export const getStrictProperties = (
 };
 
 // The strict properties of a non-empty object keyed only by `base` and the
-// given slot names. Null for anything else, including an object with a
-// spread, computed or other key.
+// given slot names, or by any static keys when `slotNames` is null. Null for
+// anything else, including an object with a spread, computed or other key.
 export const collectSlotKeyedProperties = (
 	node: Node,
-	slotNames: ReadonlySet<string>
+	slotNames: ReadonlySet<string> | null
 ): ReadonlyMap<string, Node> | null => {
-	if (slotNames.size === 0) {
+	if (slotNames?.size === 0) {
 		return null;
 	}
 
@@ -206,6 +206,10 @@ export const collectSlotKeyedProperties = (
 
 	if (!properties || properties.size === 0) {
 		return null;
+	}
+
+	if (slotNames === null) {
+		return properties;
 	}
 
 	for (const key of properties.keys()) {
@@ -223,21 +227,12 @@ export const collectSlotKeyedProperties = (
 export const getConfigSlotNames = (
 	config: ReadonlyMap<string, Node>,
 	sourceCode: SourceCode
-): ReadonlySet<string> => {
-	const slots = resolveContainer(config.get('slots'), sourceCode);
-	const groups = getConfigRecord(config, 'groups', sourceCode);
-	const slotNames = new Set(['base', ...getProperties(slots).keys()]);
-
-	for (const groupName of groups.keys()) {
-		slotNames.add(groupName);
-	}
-
-	return slotNames;
-};
-
-// Whether a value is written as `null`, `undefined` or a `void` of a literal.
-const isNullishValue = (node: Node): boolean =>
-	isUndefinedValue(node) || isNullLiteral(node);
+): ReadonlySet<string> =>
+	new Set([
+		'base',
+		...getConfigRecord(config, 'slots', sourceCode).keys(),
+		...getConfigRecord(config, 'groups', sourceCode).keys()
+	]);
 
 // The class value a props or compound object carries: `class`, unless it's
 // left nullish, then `className`, exactly as `sv()` reads them at runtime.

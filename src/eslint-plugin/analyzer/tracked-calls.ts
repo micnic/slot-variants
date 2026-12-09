@@ -12,12 +12,7 @@ import {
 	type ImportedFactory,
 	matchSvCall
 } from './call-matching.ts';
-import { getImportSource, type ImportSource } from './components.ts';
-import {
-	findInLookupScope,
-	findSingleBinding,
-	getDestructuredRead
-} from './const-bindings.ts';
+import { getDestructuredRead } from './const-bindings.ts';
 import {
 	getModuleContext,
 	type ModuleContext,
@@ -27,6 +22,7 @@ import {
 import { getExportName } from './module-syntax.ts';
 import {
 	createStyledContext,
+	getCalleeImport,
 	getMemberKey,
 	type StyledContext
 } from './styled-values.ts';
@@ -184,30 +180,6 @@ const matchFactoryCall = (
 	return { config, args: [], isFactoryConfig: true, keepsLastArg: false };
 };
 
-// The import a call's callee names, `resolved` through same-file `const`
-// aliases and type-only wrappers (`(customSV as F)(…)`). Null for anything
-// else, including a namespace import called as a whole or one of its members.
-const findCalleeImport = (
-	{ ctx }: MatchContext,
-	resolved: Node
-): ImportSource | null => {
-	if (resolved.type !== 'Identifier') {
-		return null;
-	}
-
-	const binding = findInLookupScope(
-		resolved,
-		ctx.sourceCode,
-		findSingleBinding
-	);
-
-	if (binding?.def.type !== 'ImportBinding') {
-		return null;
-	}
-
-	return getImportSource(binding.def);
-};
-
 // A call through a `createSV()` factory imported from another module, read as
 // an `sv()` call. Only a call passing a config is followed to the module: a
 // class list alone isn't worth loading one for.
@@ -216,7 +188,13 @@ const matchImportedFactoryCall = (
 	node: CallExpression,
 	callee: Node
 ): CallMatch | null => {
-	const source = findCalleeImport(match, callee);
+	// `callee` is resolved through same-file `const` aliases and type-only
+	// wrappers; a namespace import's members aren't followed.
+	if (callee.type !== 'Identifier') {
+		return null;
+	}
+
+	const source = getCalleeImport(callee, match.ctx);
 
 	if (source === null) {
 		return null;

@@ -37,7 +37,7 @@ export const isScriptPath = (path: string): boolean =>
 
 // The file at `path`, or null for anything else. Most probes miss, and a miss
 // that doesn't throw is several times cheaper. Other errors (a name too long,
-// a symlink loop) still throw.
+// a symlink loop) still throw, and count as a miss too.
 export const statFile = (path: string): ModuleFile | null => {
 	try {
 		const stats = statSync(path, { throwIfNoEntry: false });
