@@ -673,6 +673,18 @@ export const RESTYLE_INVALID = [
 		]
 	},
 	{
+		// A wrapper read off its module's namespace or default import is read
+		// like one imported by name, by a static key too.
+		code:
+			IMPORT_SV_CN +
+			"import React from 'react';\nimport * as R from 'react';\nimport * as S from 'solid-js';\nconst card = sv({ base: 'p-2', variants: {} });\nfunction Card() {\n\tconst a = React.useMemo(() => card(), []);\n\tconst b = R['useMemo'](() => card(), []);\n\tconst c = S.createMemo(() => card());\n\treturn <div className={cn(a, 'p-4')}><i className={cn(b, 'p-6')} /><b class={cn(c(), 'p-8')} /></div>;\n}",
+		errors: [
+			restyle('p-4', 'p-2'),
+			restyle('p-6', 'p-2'),
+			restyle('p-8', 'p-2')
+		]
+	},
+	{
 		// A React `useMemo` result reads like the result itself, as does a
 		// class list it holds.
 		code:
@@ -2113,6 +2125,12 @@ export const RESTYLE_SVELTE_INVALID = [
 ];
 
 export const RESTYLE_VUE_INVALID = [
+	// A `computed` read off Vue's namespace import.
+	{
+		code: `<script setup>import * as Vue from 'vue';\nimport { sv, cn } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst a = Vue.computed(() => card());</script>\n<template><div :class="cn(a, 'p-4')">a</div></template>`,
+		filename: 'a.vue',
+		errors: [restyle('p-4', 'p-2')]
+	},
 	// A `computed` getter is read with a block body too, and out of the
 	// object a writable `computed` takes, as a method or not.
 	{

@@ -319,6 +319,15 @@ export const NO_DYNAMIC_CLASSES_INVALID = [
 		errors: 5
 	},
 	{
+		// A wrapper read off a module object is only read through for a key
+		// that can be read, off a namespace or default import of its own
+		// module, naming the wrapper.
+		code:
+			IMPORT_SV_CN +
+			"import * as R from 'react';\nimport { Children } from 'react';\nimport * as P from 'preact';\nconst card = sv({ base: 'p-2', variants: {} });\nconst a = R[k](() => card(), []);\nconst b = x.R.useMemo(() => card(), []);\nconst c = Children.useMemo(() => card(), []);\nconst d = P.useMemo(() => card(), []);\nconst e = R.useState(() => card());\nconst f = React.useMemo(() => card(), []);\ncn(a, b, c, d, e, f);",
+		errors: 6
+	},
+	{
 		// Only a `void` of a literal is surely `undefined`.
 		code: IMPORT + 'sv({ base: void f(), variants: {} });',
 		errors: [{ messageId: 'dynamic' }]

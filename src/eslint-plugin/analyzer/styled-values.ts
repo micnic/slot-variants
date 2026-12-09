@@ -27,6 +27,7 @@ import {
 	resolveStaticValue
 } from './const-bindings.ts';
 import { getStaticStringText } from './literals.ts';
+import { getModuleSpecifier } from './module-syntax.ts';
 import {
 	isDefinedValue,
 	isLiteralTrue,
@@ -1372,28 +1373,61 @@ const getGetter = (arg: Node | undefined): Node | undefined => {
 	return arg;
 };
 
-// The value a framework function computes, read through its getter: null
-// unless `value` calls the function `source` names, imported under any name.
-const readFrameworkCall = (
-	value: Node,
-	source: ImportSource,
+// The import a call's callee names: its own (`useMemo`), or a member read off
+// a module object (`React.useMemo`) — a namespace import, or the default one,
+// as React's default export holds its hooks too. Null for anything else.
+const getCalleeImport = (
+	callee: CallExpression['callee'],
 	ctx: StyledContext
-): Node | null => {
-	if (value.type !== 'CallExpression' || value.callee.type !== 'Identifier') {
+): ImportSource | null => {
+	let name: Node = callee;
+	let member: string | null = null;
+
+	if (callee.type === 'MemberExpression') {
+		name = callee.object;
+		member = getMemberKey(callee, ctx);
+	}
+
+	if (name.type !== 'Identifier') {
 		return null;
 	}
 
-	const binding = findInLookupScope(
-		value.callee,
-		ctx.sourceCode,
-		findSingleBinding
-	);
+	const binding = findInLookupScope(name, ctx.sourceCode, findSingleBinding);
 
 	if (binding?.def.type !== 'ImportBinding') {
 		return null;
 	}
 
-	const imported = getImportSource(binding.def);
+	if (callee.type !== 'MemberExpression') {
+		return getImportSource(binding.def);
+	}
+
+	const { node, parent } = binding.def;
+
+	if (
+		member === null ||
+		(node.type !== 'ImportNamespaceSpecifier' &&
+			node.type !== 'ImportDefaultSpecifier')
+	) {
+		return null;
+	}
+
+	return { specifier: getModuleSpecifier(parent.source), exportName: member };
+};
+
+// The value a framework function computes, read through its getter: null
+// unless `value` calls the function `source` names, imported under any name
+// or read off its module's object.
+const readFrameworkCall = (
+	value: Node,
+	source: ImportSource,
+	ctx: StyledContext
+): Node | null => {
+	if (value.type !== 'CallExpression') {
+		return null;
+	}
+
+	const imported = getCalleeImport(value.callee, ctx);
 
 	if (
 		imported?.specifier !== source.specifier ||
