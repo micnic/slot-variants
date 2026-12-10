@@ -22,11 +22,12 @@ import {
 	forEachStringRecordKey
 } from './token-extraction.ts';
 
-type SvConfigValueChecker = (
-	context: Rule.RuleContext,
-	ctx: StyledContext,
-	node: Node
-) => void;
+type RedundantSpacesCheck = {
+	context: Rule.RuleContext;
+	ctx: StyledContext;
+};
+
+type SvConfigValueChecker = (check: RedundantSpacesCheck, node: Node) => void;
 
 // A quasi's text range inside its delimiters, and the text it should hold.
 type QuasiRewrite = { range: AST.Range; text: string };
@@ -49,8 +50,7 @@ const writesOnlyRawChars = (raw: string, text: string): boolean => {
 // is one other code reads too (a `const` it reads beside class values), which
 // the fix would change.
 const reportRedundantSpaces = (
-	context: Rule.RuleContext,
-	ctx: StyledContext,
+	{ context, ctx }: RedundantSpacesCheck,
 	node: Node,
 	value: string,
 	fixable = true
@@ -144,12 +144,13 @@ const planQuasiRewrites = (
 // strings: each branch is a class string of its own, and the text around the
 // substitutions is canonical with one space on each side of them.
 const visitTernaryTemplate = (
-	context: Rule.RuleContext,
-	ctx: StyledContext,
+	check: RedundantSpacesCheck,
 	node: TemplateLiteral
 ) => {
+	const { context, ctx } = check;
+
 	for (const expression of node.expressions) {
-		visitForRedundantSpaces(context, ctx, expression, true);
+		visitForRedundantSpaces(check, expression, true);
 	}
 
 	const rewrites = planQuasiRewrites(context, node);
@@ -199,29 +200,28 @@ const countRecordClassKeys = (node: ObjectExpression): Map<string, number> => {
 };
 
 export const visitForRedundantSpaces = (
-	context: Rule.RuleContext,
-	ctx: StyledContext,
+	check: RedundantSpacesCheck,
 	node: Node,
 	cnStyle = false
 ) => {
-	node = resolveStaticValue(node, context.sourceCode);
+	node = resolveStaticValue(node, check.context.sourceCode);
 
 	const text = getStaticStringText(node);
 
 	if (text !== null) {
-		reportRedundantSpaces(context, ctx, node, text);
+		reportRedundantSpaces(check, node, text);
 		return;
 	}
 
 	if (isStaticTernaryTemplate(node)) {
-		visitTernaryTemplate(context, ctx, node);
+		visitTernaryTemplate(check, node);
 		return;
 	}
 
 	const isBranch =
 		cnStyle &&
 		forEachCnBranch(node, (branch) => {
-			visitForRedundantSpaces(context, ctx, branch, true);
+			visitForRedundantSpaces(check, branch, true);
 		});
 
 	if (isBranch) {
@@ -230,7 +230,7 @@ export const visitForRedundantSpaces = (
 
 	if (node.type === 'ArrayExpression') {
 		forEachStaticItem(node.elements, (element) => {
-			visitForRedundantSpaces(context, ctx, element, cnStyle);
+			visitForRedundantSpaces(check, element, cnStyle);
 		});
 		return;
 	}
@@ -241,8 +241,7 @@ export const visitForRedundantSpaces = (
 
 			forEachStringRecordKey(node, (key, text) => {
 				reportRedundantSpaces(
-					context,
-					ctx,
+					check,
 					key,
 					text,
 					counts.get(splitClassTokens(text).join(' ')) === 1
@@ -252,18 +251,17 @@ export const visitForRedundantSpaces = (
 		}
 
 		for (const value of getProperties(node).values()) {
-			visitForRedundantSpaces(context, ctx, value);
+			visitForRedundantSpaces(check, value);
 		}
 	}
 };
 
-const checkCompoundsForRedundantSpaces = (
-	context: Rule.RuleContext,
-	ctx: StyledContext,
-	node: Node
+const checkCompoundsForRedundantSpaces: SvConfigValueChecker = (
+	check,
+	node
 ) => {
-	forEachCompoundClass(node, context.sourceCode, (cls) => {
-		visitForRedundantSpaces(context, ctx, cls);
+	forEachCompoundClass(node, check.context.sourceCode, (cls) => {
+		visitForRedundantSpaces(check, cls);
 	});
 };
 
@@ -282,14 +280,13 @@ const svRedundantSpacesConfigValueCheckers: ReadonlyMap<
 
 // Reads the config through the objects it spreads, as `sv()` does.
 export const checkConfigForRedundantSpaces = (
-	context: Rule.RuleContext,
-	ctx: StyledContext,
+	check: RedundantSpacesCheck,
 	configNode: ObjectExpression
 ) => {
 	for (const [key, value] of getConfigProperties(
 		configNode,
-		context.sourceCode
+		check.context.sourceCode
 	)) {
-		svRedundantSpacesConfigValueCheckers.get(key)?.(context, ctx, value);
+		svRedundantSpacesConfigValueCheckers.get(key)?.(check, value);
 	}
 };

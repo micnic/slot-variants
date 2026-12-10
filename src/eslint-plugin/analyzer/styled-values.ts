@@ -80,13 +80,6 @@ export type InternalStyles = {
 	setsBase: boolean;
 };
 
-// The parent an `extend` value names, when it can be read, and whether it
-// can; a `createSV()` factory's `base` may join it below.
-type ParentStyles = {
-	parents: ReadonlyArray<InternalStyles>;
-	complete: boolean;
-};
-
 /**
  * The classes a config's call applies, with the entries of those it inherits
  * rather than writes: its parents' in `extend`, or its factory's `base`.
@@ -574,13 +567,6 @@ const readCallProps = (
 	return { read: EMPTY_PROPS, spreads: [spread], overridable: NO_KEYS };
 };
 
-// Whether a prop passes a value that sets something: any but an `undefined`
-// one or a class.
-const isPassedProp = (key: string, value: Node, ctx: StyledContext): boolean =>
-	key !== 'class' &&
-	key !== 'className' &&
-	isDefinedValue(value, ctx.sourceCode);
-
 // The outer call's props a slot call keeps under the preset it names, as
 // `sv()` merges them: those for the variants the preset sets give way to it,
 // and any of them may when it can't be read in full.
@@ -737,7 +723,12 @@ const readPassedKeys = (
 	const passed = new Set<string>();
 
 	for (const [key, value] of read) {
-		if (!overridable.has(key) && isPassedProp(key, value, ctx)) {
+		if (
+			!overridable.has(key) &&
+			key !== 'class' &&
+			key !== 'className' &&
+			isDefinedValue(value, ctx.sourceCode)
+		) {
 			passed.add(key);
 		}
 	}
@@ -1060,12 +1051,14 @@ const mergeOptional = (
  * own. Defaults and presets are merged the way `extend` merges them, the
  * config's own winning, and a parent that can't be read leaves the presets
  * open. A variant stays unset only when no layer gives it a default, and none
- * does when the parent is read in full.
+ * does when the parent is read in full. No `parents` means the one `extend`
+ * names can't be read; a `createSV()` factory's `base` may join it below.
  */
 const mergeStyles = (
-	{ parents, complete }: ParentStyles,
+	parents: ReadonlyArray<InternalStyles>,
 	own: InternalStyles
 ): InternalStyles => {
+	const complete = parents.length > 0;
 	const all = [...parents, own];
 	const bySlot: TokenEntriesBySlot = new Map();
 
@@ -1107,11 +1100,11 @@ const getAllEntries = (styles: InternalStyles): Entry[] =>
 
 // The classes of `own` with those it inherits from `parents` merged in.
 const withInherited = (
-	parentStyles: ParentStyles,
+	parents: ReadonlyArray<InternalStyles>,
 	own: InternalStyles
 ): CallStyles => ({
-	styles: mergeStyles(parentStyles, own),
-	inherited: new Set(parentStyles.parents.flatMap(getAllEntries))
+	styles: mergeStyles(parents, own),
+	inherited: new Set(parents.flatMap(getAllEntries))
 });
 
 // The parents of a call through a `createSV()` factory, its factory's `base`
@@ -1120,22 +1113,20 @@ const withInherited = (
 const withFactoryBase = (
 	call: CallExpression,
 	config: ObjectExpression,
-	parentStyles: ParentStyles,
+	parents: ReadonlyArray<InternalStyles>,
 	ctx: StyledContext
-): ParentStyles => {
-	const { parents, complete } = parentStyles;
-
-	if (!complete || parents.some((styles) => styles.setsBase)) {
-		return parentStyles;
+): ReadonlyArray<InternalStyles> => {
+	if (parents.length === 0 || parents.some((styles) => styles.setsBase)) {
+		return parents;
 	}
 
 	const factoryBase = getFactoryBaseStyles(call, config, ctx);
 
 	if (factoryBase === null) {
-		return parentStyles;
+		return parents;
 	}
 
-	return { parents: [factoryBase, ...parents], complete };
+	return [factoryBase, ...parents];
 };
 
 // The classes of a call extending another component, read with the slots,
@@ -1154,7 +1145,7 @@ const getExtendedStyles = (
 		visitingCalls.delete(call);
 
 		let inherited = NO_INHERITED;
-		let parentStyles: ParentStyles = { parents: [], complete: false };
+		let parents: ReadonlyArray<InternalStyles> = [];
 
 		// One that can't be read, like an import, gives nothing
 		if (parent !== null) {
@@ -1163,11 +1154,11 @@ const getExtendedStyles = (
 				groups: parent.groupSlots,
 				presets: parent.presets
 			};
-			parentStyles = { parents: [parent], complete: true };
+			parents = [parent];
 		}
 
 		return withInherited(
-			withFactoryBase(call, config, parentStyles, ctx),
+			withFactoryBase(call, config, parents, ctx),
 			buildStyles(
 				getConfigProperties(config, ctx.sourceCode),
 				args,
@@ -1208,7 +1199,7 @@ export const getCallStyles = (
 	}
 
 	return getOrCreate(callStylesCache, call, () =>
-		withInherited({ parents: [factoryBase], complete: true }, own)
+		withInherited([factoryBase], own)
 	);
 };
 

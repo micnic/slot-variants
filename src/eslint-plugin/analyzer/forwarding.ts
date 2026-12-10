@@ -295,13 +295,6 @@ const getVueBindObject = ({ key, value }: VAttribute): Node | null => {
 const isBooleanConstructor = (node: Node): boolean =>
 	node.type === 'Identifier' && node.name === 'Boolean';
 
-// Whether a variable is written to after it's declared, so it may hold
-// something else than what it was declared with.
-const isReassigned = (variable: Scope.Variable): boolean =>
-	variable.references.some(
-		(reference) => reference.isWrite() && !reference.init
-	);
-
 // What `bindings` holds for a variable. A null one is unbound, or a name a
 // Vue template binds itself (`v-for`, `v-slot`), which no script binding
 // stands for. One assigned to again no longer stands for what it was bound
@@ -310,7 +303,14 @@ const lookupBinding = <T>(
 	bindings: ReadonlyMap<Scope.Variable, T>,
 	variable: Scope.Variable | null
 ): T | null => {
-	if (variable === null || isReassigned(variable)) {
+	// A variable written to after it's declared may hold something else than
+	// what it was declared with.
+	if (
+		variable === null ||
+		variable.references.some(
+			(reference) => reference.isWrite() && !reference.init
+		)
+	) {
 		return null;
 	}
 

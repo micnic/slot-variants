@@ -67,12 +67,10 @@ const getValueOrigin = (
 
 // Compound variants come first in the compiled compounds, then compound slots.
 const getExplainedCompound = (
-	config: CompiledConfig,
+	variantCount: number,
 	compound: number,
 	className: string
 ): ExplainedCompound => {
-	const variantCount = config.originalCompoundVariants.length;
-
 	if (compound < variantCount) {
 		return { kind: 'compoundVariants', index: compound, class: className };
 	}
@@ -142,7 +140,11 @@ export const createExplain =
 
 			for (const { slot, fragment } of fragments) {
 				sources[slot]?.compounds.push(
-					getExplainedCompound(config, compound, fragment.slice(1))
+					getExplainedCompound(
+						config.originalCompoundVariants.length,
+						compound,
+						fragment.slice(1)
+					)
 				);
 			}
 		});

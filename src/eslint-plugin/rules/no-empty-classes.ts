@@ -67,6 +67,8 @@ export const noEmptyClasses: Rule.RuleModule = {
 				return;
 			}
 
+			const check = { context, ctx };
+
 			forEachStaticItem(call.args, (arg) => {
 				let fix: EmptyFix | undefined;
 
@@ -74,13 +76,12 @@ export const noEmptyClasses: Rule.RuleModule = {
 					fix = makeListFix(context, arg, node.arguments);
 				}
 
-				visitForEmptyClasses(context, ctx, arg, false, fix, true);
+				visitForEmptyClasses(check, arg, false, fix, true);
 			});
 
 			if (call.config) {
 				checkConfigForEmptyClasses(
-					context,
-					ctx,
+					check,
 					call.config,
 					getCallFactory(node, ctx).defaultKeys,
 					isSharedConfig(context.sourceCode, call.config, node)

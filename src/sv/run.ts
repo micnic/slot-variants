@@ -669,8 +669,8 @@ const getResultSource = (config: CompiledConfig, plan: RunPlan) => {
 		return [build, getMergeSource('raw', processed)].join('\n');
 	}
 
-	const cacheKey = config.variantData.map(
-		({ stride }, index) => `i${index} * ${stride}`
+	const cacheKey = plan.variants.map(
+		({ data }, index) => `i${index} * ${data.stride}`
 	);
 
 	return [
@@ -690,7 +690,6 @@ const getResultSource = (config: CompiledConfig, plan: RunPlan) => {
  * built by concatenating precomputed class name fragments.
  */
 const getRunSource = (config: CompiledConfig, plan: RunPlan) => {
-	const { variantData } = config;
 	const variantSources = plan.variants.map((variant, index) =>
 		getVariantSource(plan, variant, index)
 	);
@@ -699,10 +698,10 @@ const getRunSource = (config: CompiledConfig, plan: RunPlan) => {
 		(_table, index) => `const t${index} = t[${index}];`
 	);
 
-	variantData.forEach(({ defaultValue }, index) => {
+	plan.variants.forEach(({ data }, index) => {
 		locals.push(`const ids${index} = valueIds[${index}];`);
 
-		if (typeof defaultValue === 'function') {
+		if (typeof data.defaultValue === 'function') {
 			locals.push(`const d${index} = d[${index}];`);
 		}
 	});

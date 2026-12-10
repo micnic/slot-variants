@@ -41,6 +41,14 @@ type ExportReader<T> = (step: ExportStep) => T | null;
 // Resolves what a module names under an export of another module it imports.
 type ImportFollower<T> = (source: ImportSource) => T | null;
 
+// One import's walk through re-exports: the importer's context, what answers
+// it, and each file and export name already visited.
+type ImportWalk<T> = {
+	moduleContext: ModuleContext;
+	read: ExportReader<T>;
+	seen: Set<string>;
+};
+
 /**
  * What one imported module contributes, resolved while it's analyzed so the
  * cache holds no AST: each export name's steps, most direct first, and the
@@ -797,16 +805,16 @@ export const cacheLintedModule = (
 };
 
 // What an import names, followed through re-exports and barrel files to the
-// module whose step `read` answers. Null when the module can't be resolved or
-// read, or when no step answers.
+// module whose step `walk.read` answers. Null when the module can't be
+// resolved or read, or when no step answers.
 const resolveImport = <T>(
+	walk: ImportWalk<T>,
 	{ specifier, exportName }: ImportSource,
 	fromFile: string,
-	moduleContext: ModuleContext,
-	read: ExportReader<T>,
-	seen: Set<string> = new Set(),
 	depth = 0
 ): T | null => {
+	const { moduleContext, seen } = walk;
+
 	if (depth >= MAX_MODULE_HOPS) {
 		return null;
 	}
@@ -842,9 +850,9 @@ const resolveImport = <T>(
 	const { analysis } = entry;
 
 	const follow = (source: ImportSource) =>
-		resolveImport(source, file.path, moduleContext, read, seen, depth + 1);
+		resolveImport(walk, source, file.path, depth + 1);
 
-	return readExport(analysis, exportName, read, follow);
+	return readExport(analysis, exportName, walk.read, follow);
 };
 
 // What a module's export answers to `read`, its own steps first, then the
@@ -899,7 +907,11 @@ const resolveCachedImport = <T>(
 	read: ExportReader<T>
 ): T | null =>
 	getOrCreate(cache, `${source.specifier}|${source.exportName}`, () =>
-		resolveImport(source, fromFile, moduleContext, read)
+		resolveImport(
+			{ moduleContext, read, seen: new Set() },
+			source,
+			fromFile
+		)
 	);
 
 /**

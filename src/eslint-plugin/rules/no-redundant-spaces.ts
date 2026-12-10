@@ -30,12 +30,14 @@ export const noRedundantSpaces: Rule.RuleModule = {
 	},
 	create(context) {
 		return createTrackedCallListeners(context, (_node, call, ctx) => {
+			const check = { context, ctx };
+
 			forEachStaticItem(call.args, (arg) => {
-				visitForRedundantSpaces(context, ctx, arg, true);
+				visitForRedundantSpaces(check, arg, true);
 			});
 
 			if (call.config) {
-				checkConfigForRedundantSpaces(context, ctx, call.config);
+				checkConfigForRedundantSpaces(check, call.config);
 			}
 		});
 	}

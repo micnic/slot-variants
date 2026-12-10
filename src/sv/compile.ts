@@ -219,16 +219,6 @@ export const isPlainObject = <T>(
 const isBooleanVariantRecord = (variantValue: NormalizedVariantValues) =>
 	keys(variantValue).every((key) => key === 'true' || key === 'false');
 
-const withoutUndefinedValues = (variantValues: NormalizedVariantValues) => {
-	const result: NormalizedVariantValues = {};
-
-	for (const [valueKey, value] of entries(variantValues)) {
-		result[valueKey] = value ?? '';
-	}
-
-	return result;
-};
-
 const normalizeVariantValue = (variantValue: RuntimeVariantConfigValue) => {
 	if (!isPlainObject(variantValue)) {
 		return {
@@ -237,7 +227,11 @@ const normalizeVariantValue = (variantValue: RuntimeVariantConfigValue) => {
 		} satisfies NormalizedVariantValues;
 	}
 
-	const result = withoutUndefinedValues(variantValue);
+	const result: NormalizedVariantValues = {};
+
+	for (const [valueKey, value] of entries(variantValue)) {
+		result[valueKey] = value ?? '';
+	}
 
 	if (isBooleanVariantRecord(result)) {
 		return {
