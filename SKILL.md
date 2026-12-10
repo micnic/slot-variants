@@ -290,7 +290,7 @@ The table lists the options in the canonical key order enforced by the opt-in `s
 
 | Option             | Type                                 | Description                                                                                 |
 | ------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `extend`           | `sv()` component or array of them    | Components to build on; their config is merged in first, classes appended after theirs      |
+| `extend`           | `sv()` component                     | Component to build on; its config is merged in first, classes appended after its own        |
 | `base`             | `string \| string[]`                 | Additional base classes                                                                     |
 | `slots`            | `Record<string, string \| string[]>` | Named slot definitions                                                                      |
 | `groups`           | `Record<string, string[]>`           | Named sets of slot names                                                                    |

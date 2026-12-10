@@ -25,8 +25,7 @@ import {
 	isDefinedValue,
 	isLiteralTrue,
 	isNullishValue,
-	isUndefinedValue,
-	namesParents
+	isUndefinedValue
 } from './static-predicates.ts';
 import {
 	COMPOUND_NON_MATCHER_KEYS,
@@ -910,7 +909,7 @@ export const analyzeSharedTokens = (
 	};
 
 	// A parent in `extend` may pass on a merging `postProcess` too.
-	const inherits = namesParents(config.get('extend'), sourceCode);
+	const inherits = isDefinedValue(config.get('extend'), sourceCode);
 	const suggestOnly =
 		inheritsPostProcess ||
 		inherits ||

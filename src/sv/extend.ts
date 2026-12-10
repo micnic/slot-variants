@@ -25,29 +25,7 @@ type RawSlotRecord = Exclude<RawVariantValue, ConfigClassValue>;
 
 type MergeValue<T> = (inherited: T, own: T) => T;
 
-// Anything a layer holds, down to its class names and option values.
-type LayerValue =
-	| string
-	| number
-	| boolean
-	| null
-	| undefined
-	| AnyFn
-	| readonly LayerValue[]
-	| LayerRecord;
-
-type LayerRecord = { readonly [key: string]: LayerValue };
-
-// A parent's layer with its shape, worked out once to compare it by.
-type ShapedLayer = { readonly config: RawConfig; readonly shape: LayerRecord };
-
-// A map of class values at any depth, read for the keys it names.
-type KeyTree = ConfigClassValue | number | boolean | KeyTreeRecord;
-
-type KeyTreeRecord = { readonly [key: string]: KeyTree };
-
-const { isArray } = Array;
-const { entries, fromEntries, hasOwn, keys } = Object;
+const { entries, fromEntries, keys } = Object;
 
 // Each config-based `sv()` result, mapped to the layers it was built from:
 // the own configs of its ancestors, in merge order, then its own.
@@ -69,15 +47,14 @@ export const recordLayers = (
  * makes the record a config written without `slots` or `variants`. A class
  * record holds any value, so this one is read as such.
  */
-export const namesComponent = (value: unknown): boolean => {
-	if (isArray(value)) {
-		return value.some(namesComponent);
-	}
+export const namesComponent = (value: unknown): boolean =>
+	typeof value === 'function' && layersByFn.has(value);
 
-	return typeof value === 'function' && layersByFn.has(value);
-};
-
-const getLayers = (parent: AnyFn) => {
+/**
+ * The layers of the component a config extends: the own configs of its
+ * ancestors, in merge order, then its own.
+ */
+export const getParentLayers = (parent: ExtendInput): readonly RawConfig[] => {
 	const layers = layersByFn.get(parent);
 
 	if (layers === undefined) {
@@ -86,22 +63,6 @@ const getLayers = (parent: AnyFn) => {
 
 	return layers;
 };
-
-const toParentList = (extend: ExtendInput): readonly AnyFn[] => {
-	if (typeof extend === 'function') {
-		return [extend];
-	}
-
-	return extend;
-};
-
-/**
- * Tells whether an `extend` value names at least one component.
- */
-export const hasParents = (
-	extend: ExtendInput | undefined
-): extend is ExtendInput =>
-	extend !== undefined && toParentList(extend).length > 0;
 
 /**
  * Merges two values that may be missing: a missing side yields the other,
@@ -400,162 +361,6 @@ const mergeConfigs = (
 	};
 };
 
-const isSameList = (
-	first: readonly LayerValue[],
-	second: readonly LayerValue[]
-): boolean =>
-	first.length === second.length &&
-	first.every((item, index) => isSameValue(item, second[index]));
-
-const isSameRecord = (first: LayerRecord, second: LayerRecord): boolean => {
-	const firstKeys = keys(first);
-
-	return (
-		firstKeys.length === keys(second).length &&
-		firstKeys.every(
-			(key) => hasOwn(second, key) && isSameValue(first[key], second[key])
-		)
-	);
-};
-
-/**
- * Whether two layer values hold the same thing: the very same value, or lists
- * and records of the same values. Functions are the same only by identity.
- */
-const isSameValue = (first: LayerValue, second: LayerValue): boolean => {
-	if (first === second) {
-		return true;
-	}
-
-	if (typeof first === 'function' || typeof second === 'function') {
-		return false;
-	}
-
-	if (isArray(first) && isArray(second)) {
-		return isSameList(first, second);
-	}
-
-	if (isPlainObject(first) && isPlainObject(second)) {
-		return isSameRecord(first, second);
-	}
-
-	return false;
-};
-
-// The keys a map names at every depth, whatever its values are.
-const toKeyTree = (value: KeyTree): LayerValue => {
-	if (!isPlainObject(value)) {
-		return '';
-	}
-
-	return fromEntries(
-		entries(value).map(([key, item]) => [key, toKeyTree(item)])
-	);
-};
-
-// A list of names in a set order, each once.
-const toNameSet = (names: NameList): readonly string[] =>
-	[...new Set(resolveNames(names, []))].sort();
-
-/**
- * What the types record of a layer: the names it declares and the options it
- * sets, without its classes or values. Two layers with the same shape have
- * the same types.
- */
-const toShape = (layer: RawConfig): LayerRecord => {
-	const { groups = {}, defaultVariants = {} } = layer;
-
-	return {
-		slots: toKeyTree(layer.slots),
-		groups: fromEntries(
-			entries(groups).map(([key, slots]) => [key, toNameSet(slots)])
-		),
-		variants: toKeyTree(layer.variants),
-		presets: toKeyTree(layer.presets),
-		required: toNameSet(layer.requiredVariants),
-		multi: toNameSet(layer.multiSlots),
-		defaulted: toNameSet(
-			keys(defaultVariants).filter(
-				(key) => defaultVariants[key] !== undefined
-			)
-		),
-		introspection: layer.introspection
-	};
-};
-
-/**
- * A layer shaped like one of an earlier parent, as it is merged: the types
- * can't tell the two apart and count them as one, so it requires nothing
- * again. Introspection is kept on, as types that do tell them apart turn it
- * on too.
- */
-const toTwinLayer = (layer: RawConfig): RawConfig => {
-	const twin: RawConfig = { ...layer, requiredVariants: undefined };
-
-	if (layer.introspection !== true) {
-		twin.introspection = undefined;
-	}
-
-	return twin;
-};
-
-/**
- * A parent's layer as it joins the layers of the earlier parents: left out
- * when one of them has the same config, and merged as its twin when one has
- * the same shape.
- */
-const toAddedLayers = (
-	{ config, shape }: ShapedLayer,
-	seen: readonly ShapedLayer[]
-): RawConfig[] => {
-	if (seen.some((known) => isSameValue(known.config, config))) {
-		return [];
-	}
-
-	if (seen.some((known) => isSameValue(known.shape, shape))) {
-		return [toTwinLayer(config)];
-	}
-
-	return [config];
-};
-
-const toShapedLayer = (config: RawConfig): ShapedLayer => ({
-	config,
-	shape: toShape(config)
-});
-
-/**
- * The layers of the components a config extends, left to right: an ancestor
- * two parents share is merged where it first appears. A parent's layer with
- * the same config as one of an earlier parent counts as that one, as their
- * types can't be told apart either, and one that differs only by its classes
- * or values still adds those; a parent's own layers are all kept.
- */
-export const getParentLayers = (extend: ExtendInput): RawConfig[] => {
-	const parents = toParentList(extend);
-
-	// A lone parent has no earlier one to compare with, so skip the shapes
-	if (parents.length === 1) {
-		return parents.flatMap((parent) => getLayers(parent));
-	}
-
-	const layers: RawConfig[] = [];
-	// The layers as the earlier parents hold them, which a twin's aren't
-	const seen: ShapedLayer[] = [];
-
-	for (const parent of parents) {
-		const parentLayers = getLayers(parent).map(toShapedLayer);
-
-		// Added before any is seen, so only earlier parents are compared
-		layers.push(
-			...parentLayers.flatMap((layer) => toAddedLayers(layer, seen))
-		);
-		seen.push(...parentLayers);
-	}
-
-	return layers;
-};
-
 /**
  * Merges layers in order into one config that extends nothing.
  */
@@ -591,11 +396,11 @@ const resolveMultiSlots = (names: NameList, resolved: RawConfig) =>
 	);
 
 /**
- * A config as a layer other configs merge, without the parents it names, as
- * their layers are kept beside it: its `true` required variants and
+ * A config as a layer other configs merge, without the parent it names, as
+ * its layers are kept beside it: its `true` required variants and
  * its multi slots named, as they cover only what it had, and its
  * introspection resolved, left unset when nothing sets it so that a config
- * extending it falls back to an earlier parent or its own factory default.
+ * extending it falls back to an ancestor or its own factory default.
  */
 export const toLayer = (own: RawConfig, resolved: RawConfig): RawConfig => ({
 	...own,

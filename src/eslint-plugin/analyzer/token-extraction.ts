@@ -931,7 +931,7 @@ const extractCompoundTokens = (
 	);
 };
 
-// `inheritedGroups` holds the groups of the parents in `extend`, `presets` the
+// `inheritedGroups` holds the groups of the parent in `extend`, `presets` the
 // values of the config's own presets.
 export const collectConfigEntries = (
 	config: ReadonlyMap<string, Node>,

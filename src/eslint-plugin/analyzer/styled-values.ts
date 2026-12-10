@@ -32,8 +32,7 @@ import {
 	isDefinedValue,
 	isLiteralTrue,
 	isNullLiteral,
-	isUndefinedValue,
-	namesParents
+	isUndefinedValue
 } from './static-predicates.ts';
 import {
 	getClassValue,
@@ -81,8 +80,8 @@ export type InternalStyles = {
 	setsBase: boolean;
 };
 
-// The parents an `extend` value names that can be read, each once, and
-// whether that is all of them.
+// The parent an `extend` value names, when it can be read, and whether it
+// can; a `createSV()` factory's `base` may join it below.
 type ParentStyles = {
 	parents: ReadonlyArray<InternalStyles>;
 	complete: boolean;
@@ -97,7 +96,7 @@ type CallStyles = {
 	inherited: ReadonlySet<Entry>;
 };
 
-// What a config takes from the parents in `extend`: the slot and group names
+// What a config takes from the parent in `extend`: the slot and group names
 // a slot object of it may name, the slots of each group, and the presets a
 // compound of it may name.
 type Inherited = {
@@ -1054,11 +1053,11 @@ const mergeOptional = (
 };
 
 /**
- * The classes a config that extends others applies: its parents', then its
+ * The classes a config that extends another applies: its parent's, then its
  * own. Defaults and presets are merged the way `extend` merges them, the
  * config's own winning, and a parent that can't be read leaves the presets
  * open. A variant stays unset only when no layer gives it a default, and none
- * does when every parent is read in full.
+ * does when the parent is read in full.
  */
 const mergeStyles = (
 	{ parents, complete }: ParentStyles,
@@ -1081,7 +1080,7 @@ const mergeStyles = (
 
 	return {
 		bySlot,
-		// Own styles already hold every parent's slots and groups, and a
+		// Own styles already hold the parent's slots and groups, and a
 		// factory's `base` has none.
 		slotNames: own.slotNames,
 		defaults: new Map(all.flatMap((styles) => [...styles.defaults])),
@@ -1188,7 +1187,7 @@ export const getCallStyles = (
 	const properties = getConfigProperties(config, ctx.sourceCode);
 	const extend = properties.get('extend');
 
-	if (extend !== undefined && namesParents(extend, ctx.sourceCode)) {
+	if (extend !== undefined && isDefinedValue(extend, ctx.sourceCode)) {
 		return getExtendedStyles(call, config, extend, args, ctx, visiting);
 	}
 
@@ -1209,43 +1208,25 @@ export const getCallStyles = (
 	);
 };
 
-// The parents an `extend` value names: one, or each of a list. One that isn't
-// an `sv()` result read through `const` bindings — an import, a spread — can't
-// be read. `visiting` holds the calls on the path, so a cycle reads as none.
+// The parent an `extend` value names. One that isn't an `sv()` result read
+// through `const` bindings, like an import, can't be read. `visiting` holds
+// the calls on the path, so a cycle reads as none.
 const resolveParentStyles = (
 	extend: Node,
 	ctx: StyledContext,
 	visiting: Set<Node>
 ): ParentStyles => {
-	const resolved = ctx.resolve(extend);
-	let items: ReadonlyArray<Node | null> = [resolved];
+	const styles = resolveVariantFnStyles(extend, ctx, visiting);
 
-	if (resolved.type === 'ArrayExpression') {
-		items = resolved.elements;
+	if (styles === null) {
+		return { parents: [], complete: false };
 	}
 
-	const parents: InternalStyles[] = [];
-	let complete = true;
-
-	for (const item of items) {
-		let styles: InternalStyles | null = null;
-
-		if (item !== null && item.type !== 'SpreadElement') {
-			styles = resolveVariantFnStyles(item, ctx, visiting);
-		}
-
-		if (styles === null) {
-			complete = false;
-		} else if (!parents.includes(styles)) {
-			parents.push(styles);
-		}
-	}
-
-	return { parents, complete };
+	return { parents: [styles], complete: true };
 };
 
 // The `sv(config)` call a compiled variant function came from, reached through
-// the `const` binding the call site names, with the parents it extends.
+// the `const` binding the call site names, with the parent it extends.
 const resolveVariantFnStyles = (
 	callee: Node,
 	ctx: StyledContext,

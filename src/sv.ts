@@ -10,7 +10,6 @@ import {
 import { createExplain } from './sv/explain.ts';
 import {
 	getParentLayers,
-	hasParents,
 	mergeLayers,
 	namesComponent,
 	recordLayers,
@@ -431,7 +430,7 @@ const resolveCall = (
 ): ResolvedCall => {
 	const { extend } = config;
 
-	if (!hasParents(extend)) {
+	if (extend === undefined) {
 		const merged = mergeConfig(defaults, config);
 		const own = foldBaseArgs(baseArgs, merged);
 

@@ -60,7 +60,7 @@ t.test('no-shared-tokens reads an extend through type-only wrappers', (t) => {
 	const parent = (base: string, sm: string, lg: string) =>
 		`sv({ ${base}variants: { size: { sm: '${sm}', lg: '${lg}' } }, requiredVariants: ['size'] })`;
 	const rest =
-		'\nconst el = <P />;\nsv({ extend: [P as Parent], variants: {} });';
+		'\nconst el = <P />;\nsv({ extend: P as Parent, variants: {} });';
 
 	t.doesNotThrow(() => {
 		tsTester.run('no-shared-tokens', rules['no-shared-tokens'], {

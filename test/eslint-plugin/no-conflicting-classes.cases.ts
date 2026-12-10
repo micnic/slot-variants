@@ -275,12 +275,6 @@ export const NO_CONFLICTING_DUP_INVALID = [
 		errors: [dup('gg')]
 	},
 	{
-		code:
-			IMPORT +
-			"import Q from './q';\nconst P = sv({ variants: { on: { true: 'gg', false: 'x' } }, presets: { off: { on: false } } });\nsv({ extend: [P, Q], variants: {}, compoundVariants: [{ preset: 'off', class: 'gg' }] });",
-		errors: [dup('gg')]
-	},
-	{
 		// A preset a spread may add to can set any value, even one it sets
 		// before the spread.
 		code:
@@ -2928,7 +2922,7 @@ export const NO_CONFLICTING_NS_INVALID = [
 	{
 		code:
 			IMPORT +
-			"const parent = sv({ base: 'p-2 p-3 rounded', slots: { icon: 'w-4' }, variants: {} });\nsv({ extend: [parent], base: 'p-1 rounded', variants: { size: { sm: { icon: 'w-6' } } } });",
+			"const parent = sv({ base: 'p-2 p-3 rounded', slots: { icon: 'w-4' }, variants: {} });\nsv({ extend: parent, base: 'p-1 rounded', variants: { size: { sm: { icon: 'w-6' } } } });",
 		errors: [
 			...repeat(conflict('p-2, p-3'), 2),
 			conflict('p-1, p-2, p-3'),

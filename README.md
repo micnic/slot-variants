@@ -695,7 +695,7 @@ result.label({ tone: 'neutral' }); // 'font-medium text-gray-900'
 
 ### Extending Components
 
-`extend` builds a component on top of one or more existing `sv()` components. The child gets everything the parent defines, and its own config is merged in on top:
+`extend` builds a component on top of an existing `sv()` component. The child gets everything the parent defines, and its own config is merged in on top:
 
 ```typescript
 const baseButton = sv('btn font-medium', {
@@ -729,15 +729,11 @@ How each option is merged:
 - **`compoundVariants` / `compoundSlots`** — the child's entries run after the parent's.
 - **`groups` / `presets`** — combined; a group or preset both define gets the slots, or the variant values, of both, the child's values winning.
 - **`requiredVariants` / `multiSlots`** — combined. A child default for a variant the parent requires makes it optional, and a child requirement drops the parent's default.
-- **`postProcess`, `cacheSize`, `introspection`** — the child's own, else the last parent's that sets one, else the `createSV()` default.
+- **`postProcess`, `cacheSize`, `introspection`** — the child's own, else the nearest ancestor's that sets one, else the `createSV()` default.
 
 The child's types follow: it accepts the parent's variants, slots and presets everywhere its own are accepted, and its props and result include them.
 
-Pass a list to extend several components; they are merged left to right, then the child on top:
-
-```typescript
-const card = sv({ extend: [surface, interactive], base: 'p-4', variants: {} });
-```
+To build on several components, chain them: each one extends the one before it.
 
 ### Class Override at Runtime
 

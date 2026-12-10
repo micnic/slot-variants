@@ -9,7 +9,7 @@ import {
 export const NO_DYNAMIC_CLASSES_VALID = [
 	// A slot object may name the slots and groups of a parent in `extend`.
 	IMPORT +
-		"const p = sv({ slots: { header: 'x' }, groups: { g: ['header'] } });\nsv({ extend: [p], variants: { a: { b: { header: 'y' }, c: { g: 'z' } } }, compoundVariants: [{ a: 'b', c: 'd', class: { header: 'w' } }] });",
+		"const p = sv({ slots: { header: 'x' }, groups: { g: ['header'] } });\nsv({ extend: p, variants: { a: { b: { header: 'y' }, c: { g: 'z' } } }, compoundVariants: [{ a: 'b', c: 'd', class: { header: 'w' } }] });",
 	// A parent that can't be read may give the config any slot.
 	IMPORT +
 		"import Parent from './parent';\nsv({ extend: Parent, variants: { a: { b: { header: 'y' } } } });",

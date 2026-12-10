@@ -364,7 +364,7 @@ const checkSvConfigProperty = (
 
 /**
  * Checks a config's class values. `slotNames` are the names its slot objects
- * may be keyed by, those of its parents in `extend` included, or null when a
+ * may be keyed by, those of its parent in `extend` included, or null when a
  * parent that can't be read may add any.
  */
 export const checkSvConfig = (

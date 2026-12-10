@@ -1959,10 +1959,10 @@ RESTYLE_INVALID.push(
 	}))
 );
 
-// A component extending others applies their classes too: their base, their
-// variant values, and the slots its own values name. Presets and defaults are
-// merged as `extend` merges them, and a parent that can't be read leaves the
-// presets open.
+// A component extending another applies its classes too: its ancestors' base,
+// their variant values, and the slots its own values name. Presets and
+// defaults are merged as `extend` merges them, and a parent that can't be read
+// leaves the presets open.
 const RESTYLE_EXTENDED = `const parent = sv({
 	base: 'flex',
 	slots: { icon: 'w-4' },
@@ -1970,9 +1970,9 @@ const RESTYLE_EXTENDED = `const parent = sv({
 	variants: { size: { sm: 'p-2', lg: 'm-2' } },
 	presets: { big: { size: 'lg' }, wide: { size: 'lg' } }
 });
-const other = sv({ base: 'block', variants: {}, presets: { wide: { size: 'sm' } } });
+const other = sv({ extend: parent, base: 'block', variants: {}, presets: { wide: { size: 'sm' } } });
 const child = sv({
-	extend: [parent, other, parent],
+	extend: other,
 	slots: { label: 'font-bold' },
 	groups: { all: ['label'] },
 	variants: { size: { sm: { base: 'text-sm', icon: 'h-4' }, lg: 'gap-2' } },
@@ -2028,7 +2028,7 @@ child({ class: { icon: 'w-6 h-6', all: 'font-normal' } });`,
 	},
 	{
 		code: `${IMPORT}import { imported } from './imported';
-const child = sv({ extend: [imported, ...more], variants: { size: { sm: 'p-2', lg: 'm-2' }, tone: { a: 'mt-1', b: 'mb-1' } }, presets: { big: { size: 'sm' } }, defaultVariants: { size: 'sm', tone: 'a' } });
+const child = sv({ extend: imported, variants: { size: { sm: 'p-2', lg: 'm-2' }, tone: { a: 'mt-1', b: 'mb-1' } }, presets: { big: { size: 'sm' } }, defaultVariants: { size: 'sm', tone: 'a' } });
 const looped = sv({ extend: looped, base: 'p-2', variants: {} });
 child({ preset: 'any', class: 'm-4' });
 child({ preset: 'big', class: 'mb-3' });
@@ -2072,7 +2072,7 @@ RESTYLE_INVALID.push({
 const root = sv({ extend: grandRoot, variants: {} });
 const left = sv({ extend: root, variants: {} });
 const right = sv({ extend: root, variants: {} });
-const child = sv({ extend: [left, right], variants: {} });
+const child = sv({ extend: left, variants: {} });
 child({ class: 'm-1' });
 right({ class: 'p-4' });`,
 	errors: [restyle('p-4', 'p-2')]

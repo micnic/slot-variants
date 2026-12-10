@@ -272,19 +272,17 @@ export const NO_SHARED_TOKENS_VALID = [
 ];
 
 export const NO_SHARED_TOKENS_INVALID = [
-	...['extend: [], ', 'extend: undefined, ', 'postProcess: undefined, '].map(
-		(option) => ({
-			// An `extend` naming no parent and a `postProcess` left `undefined`
-			// are as good as omitted, so the fix is still applied.
-			code:
-				IMPORT +
-				`sv({ ${option}variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });`,
-			output:
-				IMPORT +
-				`sv({ base: 'p-2', ${option}variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });`,
-			errors: repeat(shared('p-2', 'size'), 2)
-		})
-	),
+	...['extend: undefined, ', 'postProcess: undefined, '].map((option) => ({
+		// An `extend` and a `postProcess` left `undefined` are as good as
+		// omitted, so the fix is still applied.
+		code:
+			IMPORT +
+			`sv({ ${option}variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });`,
+		output:
+			IMPORT +
+			`sv({ base: 'p-2', ${option}variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });`,
+		errors: repeat(shared('p-2', 'size'), 2)
+	})),
 	{
 		// So are factory defaults left `undefined`: a `base` is created.
 		code:
@@ -1450,13 +1448,13 @@ export const NO_SHARED_TOKENS_INVALID = [
 	},
 	...[
 		'const P = parentConfig;\nsv({ extend: P, variants: { size: { xl: "c" } } });',
-		'const P = parentConfig;\nconst Q = P;\nsv({ extend: [Q], variants: {} });',
+		'const P = parentConfig;\nconst Q = P;\nsv({ extend: Q, variants: {} });',
 		'const extend = parentConfig;\nsv({ extend, variants: {}, defaultVariants: { size: "sm" } });',
 		'sv({ extend: parentConfig, variants: {} });'
 	].map((code) => ({
 		// A config extending this one in the file may add values to the
 		// variant, or default it so `null` skips it, so the lift is offered
-		// as a suggestion only: through `const` aliases, in a list, as a
+		// as a suggestion only: through `const` aliases, as a
 		// shorthand property, and written inline alike.
 		code:
 			IMPORT +

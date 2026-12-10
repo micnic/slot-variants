@@ -529,10 +529,7 @@ type ComponentLayers = readonly ComponentTypes[];
 
 type ExtendTarget = AnyFn & { readonly [componentTypes]: ComponentLayers };
 
-export type ExtendInput = ExtendTarget | readonly ExtendTarget[];
-
-// An `extend` value that inherits nothing.
-type NoParents = undefined | readonly [];
+export type ExtendInput = ExtendTarget;
 
 type MergedKeys<A, B> = StringKeyof<A> | StringKeyof<B>;
 
@@ -639,48 +636,6 @@ type LayersOf<T> = T extends {
 	? L
 	: [];
 
-type IsSame<A, B> =
-	(<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2
-		? true
-		: false;
-
-type HasLayer<L extends ComponentLayers, H> = L extends readonly [
-	infer X,
-	...infer Rest extends ComponentLayers
-]
-	? IsSame<X, H> extends true
-		? true
-		: HasLayer<Rest, H>
-	: false;
-
-// The layers of `L` that `Seen` lacks. Layers are told apart by type, so two
-// components with the very same config types count as one.
-type NewLayers<
-	L extends ComponentLayers,
-	Seen extends ComponentLayers
-> = L extends readonly [
-	infer H extends ComponentTypes,
-	...infer Rest extends ComponentLayers
-]
-	? HasLayer<Seen, H> extends true
-		? NewLayers<Rest, Seen>
-		: [H, ...NewLayers<Rest, Seen>]
-	: [];
-
-// Every parent's layers but those an earlier parent has, as the runtime
-// merges a shared ancestor once, where it first appears.
-type FlattenLayers<E, Seen extends ComponentLayers = []> = E extends readonly [
-	infer H,
-	...infer Rest
-]
-	? FlattenLayers<Rest, [...Seen, ...NewLayers<LayersOf<H>, Seen>]>
-	: Seen;
-
-/** The layers of every component `E` extends, left to right. */
-type ParentLayers<E> = E extends readonly unknown[]
-	? FlattenLayers<E>
-	: LayersOf<E>;
-
 type FoldLayers<L, Acc extends ComponentTypes> = L extends readonly [
 	infer H extends ComponentTypes,
 	...infer Rest
@@ -688,25 +643,8 @@ type FoldLayers<L, Acc extends ComponentTypes> = L extends readonly [
 	? FoldLayers<Rest, MergeComponentTypes<Acc, H>>
 	: Acc;
 
-/** The merged maps of every component `E` extends, left to right. */
-type ParentTypes<E> = FoldLayers<ParentLayers<E>, EmptyComponentTypes>;
-
-// Names the parents of `extend` give two meanings: one parent's variant and
-// another's preset, or one's slot and another's group.
-type ParentNameClashes<T extends ComponentTypes> =
-	| Extract<StringKeyof<T['variants']>, StringKeyof<T['presets']>>
-	| Extract<StringKeyof<T['groups']>, SlotKey<T['slots']>>;
-
-// Parents whose names clash, typed as the reason they're rejected.
-type ParentNameCollision<E> = [ParentNameClashes<ParentTypes<E>>] extends [
-	never
-]
-	? unknown
-	: {
-			[
-				K in ParentNameClashes<ParentTypes<E>>
-			]: 'Parents must not give a name to both a variant and a preset, or a slot and a group';
-		};
+/** The merged maps of the component `E` extends and its ancestors. */
+type ParentTypes<E> = FoldLayers<LayersOf<E>, EmptyComponentTypes>;
 
 /** A config's slots together with the ones it inherits. */
 export type ExtendedSlots<E, S extends MaybeSlots> = Extract<
@@ -745,14 +683,14 @@ type OwnMultiSlots<E, S extends MaybeSlots, G, M> = MultiSlotKeys<
 // Inherited required variants, minus the ones this config gives a default.
 type ExtendedRequired<E, S extends MaybeSlots, G, V, R, D extends string> = [
 	E
-] extends [NoParents]
+] extends [undefined]
 	? R
 	: readonly Extract<
 			Exclude<ParentTypes<E>['required'], D> | OwnRequired<E, S, G, V, R>,
 			StringKeyof<ExtendedVariants<E, S, G, V>>
 		>[];
 
-type ExtendedMultiSlots<E, S extends MaybeSlots, G, M> = [E] extends [NoParents]
+type ExtendedMultiSlots<E, S extends MaybeSlots, G, M> = [E] extends [undefined]
 	? M
 	: readonly Extract<
 			ParentTypes<E>['multi'] | OwnMultiSlots<E, S, G, M>,
@@ -760,7 +698,7 @@ type ExtendedMultiSlots<E, S extends MaybeSlots, G, M> = [E] extends [NoParents]
 		>[];
 
 /**
- * A config's introspection: its own, else the last parent's that sets one,
+ * A config's introspection: its own, else the nearest ancestor's that sets one,
  * else the factory default. `undefined` when none does, which turns it off.
  */
 type ExtendedIntrospection<
@@ -802,8 +740,8 @@ export type Config<
 	E extends ExtendInput | undefined,
 	D extends StringKeyof<ExtendedVariants<E, S, G, V>>
 > = {
-	/** Components whose config this one builds on, appending to theirs. */
-	extend?: E & ParentNameCollision<E>;
+	/** A component whose config this one builds on, appending to its own. */
+	extend?: E;
 	/** Classes always applied, alongside matched variant/compound classes. */
 	base?: ConfigClassValue;
 	/** Named variants, each mapping its values to the classes they apply. */
@@ -1168,7 +1106,7 @@ type ExtendedLayers<
 	D extends string,
 	I extends MaybeIntrospection
 > = [
-	...ParentLayers<E>,
+	...LayersOf<E>,
 	{
 		slots: S;
 		groups: G;

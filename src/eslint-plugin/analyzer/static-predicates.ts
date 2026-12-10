@@ -47,24 +47,6 @@ export const isDefinedValue = (
 	node !== undefined &&
 	!isUndefinedValue(resolveStaticValue(node, sourceCode));
 
-// Whether an `extend` value may name a parent: set, and not an empty list.
-export const namesParents = (
-	extend: Node | undefined,
-	sourceCode: SourceCode
-): boolean => {
-	if (extend === undefined) {
-		return false;
-	}
-
-	const resolved = resolveStaticValue(extend, sourceCode);
-
-	if (resolved.type === 'ArrayExpression') {
-		return resolved.elements.length > 0;
-	}
-
-	return !isUndefinedValue(resolved);
-};
-
 // A ternary whose every (possibly nested) branch is a static string — safe as
 // a template-literal substitution, unlike a logical-AND (stringifies to
 // "false" when skipped) or an array (comma-join leaks into the text).

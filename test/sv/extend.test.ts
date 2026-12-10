@@ -358,8 +358,6 @@ t.test('a config repeated along one chain is kept', (t) => {
 		requiredVariants: ['size']
 	});
 	const child = sv({ extend: requiredAgain, variants: {} });
-	const other = sv({ base: 'o', variants: {} });
-	const listed = sv({ extend: [other, requiredAgain], variants: {} });
 
 	t.throws(
 		// @ts-expect-error - the parent requires size again
@@ -368,75 +366,6 @@ t.test('a config repeated along one chain is kept', (t) => {
 		'the requirement the parent restores stays'
 	);
 	t.equal(child({ size: 'lg' }), 'b b', 'the parent classes stay');
-
-	t.throws(
-		// @ts-expect-error - the listed parent requires size again
-		() => listed(),
-		{ message: 'Missing required variant: "size"' },
-		'the requirement a listed parent restores stays'
-	);
-	t.equal(listed({ size: 'lg' }), 'o b b', 'a listed parent classes stay');
-
-	t.end();
-});
-
-t.test('parents with the same config count as one', (t) => {
-	const required = sv({
-		variants: { size: { sm: 'a', lg: 'b' } },
-		requiredVariants: ['size']
-	});
-	const defaulted = sv({
-		variants: { size: { sm: 'c', lg: 'd' } },
-		defaultVariants: { size: 'sm' }
-	});
-	const twin = sv({
-		variants: { size: { sm: 'a', lg: 'b' } },
-		requiredVariants: ['size']
-	});
-	const child = sv({ extend: [required, defaulted, twin], variants: {} });
-
-	// The types can't tell `twin` from `required`, so neither does the merge:
-	// it requires nothing again after `defaulted`.
-	t.equal(child(), 'a c', 'the twin adds nothing');
-
-	const list = sv({ base: ['x', 'y'], variants: {} });
-	const sameList = sv({ base: ['x', 'y'], variants: {} });
-	const otherItem = sv({ base: ['x', 'z'], variants: {} });
-	const shorter = sv({ base: ['x'], variants: {} });
-	const text = sv({ base: 'x', variants: {} });
-
-	t.equal(
-		sv({
-			extend: [list, sameList, otherItem, shorter, text],
-			variants: {}
-		})(),
-		'x y x z x x',
-		'a different class list is another config'
-	);
-
-	const upper = (className: string) => className.toUpperCase();
-	const shouting = sv({ base: 'x', variants: {}, postProcess: upper });
-	const sameFn = sv({ base: 'x', variants: {}, postProcess: upper });
-	const otherFn = sv({
-		base: 'x',
-		variants: {},
-		postProcess: (className: string) => className.toUpperCase()
-	});
-
-	t.equal(
-		sv({ extend: [shouting, sameFn, otherFn], variants: {} })(),
-		'X X',
-		'a different function is another config'
-	);
-
-	const unsetA = sv({ slots: { a: undefined } });
-	const unsetB = sv({ slots: { b: undefined } });
-
-	t.same(
-		sv({ extend: [unsetA, unsetB], slots: { base: 'z' } })(),
-		{ base: 'z', a: '', b: '' },
-		'records with other keys are other configs, though all are unset'
-	);
 
 	t.end();
 });
@@ -631,32 +560,6 @@ t.test('an undefined child preset value keeps the inherited one', (t) => {
 	t.end();
 });
 
-t.test("an undefined default keeps another parent's requirement", (t) => {
-	const required = sv({
-		variants: { intent: { primary: 'bg-blue-500' } },
-		requiredVariants: ['intent']
-	});
-	const unset = sv({
-		variants: { intent: { primary: 'text-white' } },
-		// @ts-expect-error - an undefined default sets nothing
-		defaultVariants: { intent: undefined }
-	});
-	const child = sv({ extend: [required, unset], variants: {} });
-
-	t.throws(
-		() => child(),
-		{ message: 'Missing required variant: "intent"' },
-		'an undefined default lifts nothing'
-	);
-	t.equal(
-		child({ intent: 'primary' }),
-		'bg-blue-500 text-white',
-		'the variant still applies'
-	);
-
-	t.end();
-});
-
 t.test('an undefined child default keeps an inherited requirement', (t) => {
 	const parent = sv('btn', {
 		variants: { intent: { primary: 'bg-blue-500', danger: 'bg-red-500' } },
@@ -701,28 +604,6 @@ t.test('a child requirement drops an inherited default', (t) => {
 		'no longer defaulted'
 	);
 	t.equal(child({ size: 'lg' }), 'btn text-lg', 'passed value used');
-
-	t.end();
-});
-
-t.test('a later parent requirement drops an earlier default', (t) => {
-	const defaulted = sv('btn', {
-		variants: { size: { sm: 'text-sm', lg: 'text-lg' } },
-		defaultVariants: { size: 'sm' }
-	});
-	const required = sv({
-		variants: { size: { sm: 'p-1', lg: 'p-4' } },
-		requiredVariants: ['size']
-	});
-	const child = sv({ extend: [defaulted, required], variants: {} });
-
-	t.throws(
-		// @ts-expect-error - size is required by the later parent
-		() => child(),
-		{ message: 'Missing required variant: "size"' },
-		'the later requirement wins'
-	);
-	t.equal(child({ size: 'lg' }), 'btn text-lg p-4', 'passed value used');
 
 	t.end();
 });
@@ -825,36 +706,6 @@ t.test('inherits behaviour options unless the child sets them', (t) => {
 	t.end();
 });
 
-t.test('extends several parents left to right', (t) => {
-	const sized = sv('btn', {
-		variants: { size: { sm: 'text-sm', lg: 'text-lg' } },
-		defaultVariants: { size: 'sm' },
-		introspection: true
-	});
-	const toned = sv('inline-flex', {
-		variants: {
-			size: { sm: 'p-1', lg: 'px-4' },
-			tone: { soft: 'opacity-80' }
-		},
-		defaultVariants: { size: 'lg' }
-	});
-	const child = sv({ extend: [sized, toned], base: 'gap-2', variants: {} });
-
-	t.equal(child(), 'btn inline-flex gap-2 text-lg px-4', 'later parent wins');
-	t.equal(
-		child({ size: 'sm', tone: 'soft' }),
-		'btn inline-flex gap-2 text-sm p-1 opacity-80',
-		'values joined in parent order'
-	);
-	t.same(
-		child.variantKeys,
-		['size', 'tone'],
-		'a parent leaving introspection unset defers to an earlier one'
-	);
-
-	t.end();
-});
-
 t.test('a factory default fills in introspection no parent sets', (t) => {
 	const introspectSV = createSV({ introspection: true });
 	const plain = sv({ variants: { size: { sm: 'a' } } });
@@ -878,149 +729,6 @@ t.test('a factory default fills in introspection no parent sets', (t) => {
 	const grandchild = sv({ extend: child, variants: {} });
 
 	t.same(grandchild.variantKeys, ['size'], 'the resolved value is inherited');
-
-	t.end();
-});
-
-t.test('a parent shaped like an earlier one requires nothing again', (t) => {
-	const required = sv({
-		variants: { size: { sm: 'a', lg: 'b' } },
-		requiredVariants: ['size']
-	});
-	const defaulted = sv({
-		variants: { size: { sm: 'c', lg: 'd' } },
-		defaultVariants: { size: 'sm' }
-	});
-	const twin = sv({
-		variants: { size: { sm: 'e', lg: 'f' } },
-		requiredVariants: ['size']
-	});
-	const child = sv({ extend: [required, defaulted, twin], variants: {} });
-	const pair = sv({ extend: [required, twin], variants: {} });
-
-	// The types can't tell `twin` from `required` here either, though its
-	// classes differ.
-	t.equal(child(), 'a c e', 'the twin adds its classes only');
-	t.equal(child({ size: 'lg' }), 'b d f', 'for every value');
-	t.throws(
-		// @ts-expect-error - the first parent's requirement stays
-		() => pair(),
-		{ message: 'Missing required variant: "size"' },
-		'a requirement nothing lifts stays'
-	);
-
-	const hidden = sv({
-		slots: { icon: 'a' },
-		groups: { all: ['base', 'icon'] },
-		variants: { tone: { soft: 'b' } },
-		introspection: false
-	});
-	const shown = sv({ variants: { on: { yes: 'c' } }, introspection: true });
-	const hiddenTwin = sv({
-		slots: { icon: 'a' },
-		groups: { all: ['icon', 'base'] },
-		variants: { tone: { soft: 'e' } },
-		introspection: false
-	});
-	const merged = sv({ extend: [hidden, shown, hiddenTwin], variants: {} });
-
-	t.equal(merged.getMaxEntries(), 4, 'the twin leaves introspection on');
-	t.same(
-		merged({ tone: 'soft' }),
-		{ base: 'b e', icon: 'a a' },
-		'the twin classes stay'
-	);
-
-	const shownTwin = sv({
-		variants: { on: { yes: 'f' } },
-		introspection: true
-	});
-	const turnedOn = sv({ extend: [shown, hidden, shownTwin], variants: {} });
-
-	// Types that tell the twins apart turn introspection on, so it is.
-	t.ok('getMaxEntries' in turnedOn, 'a twin turning introspection on does');
-
-	t.end();
-});
-
-t.test('merges a shared ancestor once', (t) => {
-	const root = sv('a', {
-		variants: { s: { x: 'ax' } },
-		compoundVariants: [{ s: 'x', class: 'cmp' }]
-	});
-	const left = sv({ extend: root, base: 'b', variants: {} });
-	const right = sv({ extend: root, base: 'c', variants: {} });
-
-	t.equal(
-		sv({ extend: [left, right], variants: {} })({ s: 'x' }),
-		'a b c ax cmp',
-		'diamond'
-	);
-	t.equal(
-		sv({ extend: [root, left], variants: {} })({ s: 'x' }),
-		'a b ax cmp',
-		'a parent that also extends an earlier one'
-	);
-	t.equal(
-		sv({ extend: [root, root], variants: {} })({ s: 'x' }),
-		'a ax cmp',
-		'the same parent twice'
-	);
-
-	t.end();
-});
-
-t.test('types merge a shared ancestor once', (t) => {
-	const required = sv({
-		variants: { size: { sm: 's' } },
-		requiredVariants: ['size']
-	});
-	const lifted = sv({
-		extend: required,
-		variants: {},
-		defaultVariants: { size: 'sm' }
-	});
-	const plain = sv({ extend: required, base: 'p', variants: {} });
-
-	t.equal(
-		sv({ extend: [lifted, plain], variants: {} })(),
-		'p s',
-		'a default one parent gives stays'
-	);
-
-	const defaulted = sv({
-		variants: { size: { sm: 's' } },
-		defaultVariants: { size: 'sm' }
-	});
-	const requiring = sv({
-		extend: defaulted,
-		variants: {},
-		requiredVariants: ['size']
-	});
-	const other = sv({ extend: defaulted, base: 'o', variants: {} });
-	const diamond = sv({ extend: [requiring, other], variants: {} });
-	const repeated = sv({ extend: [requiring, defaulted], variants: {} });
-
-	t.throws(
-		// @ts-expect-error - the first parent's requirement stays
-		() => diamond(),
-		{ message: 'Missing required variant: "size"' },
-		'a requirement one parent adds stays'
-	);
-	t.throws(
-		// @ts-expect-error - the repeated parent adds nothing
-		() => repeated(),
-		{ message: 'Missing required variant: "size"' },
-		'a parent repeated after its child adds nothing'
-	);
-
-	const shown = sv({ variants: { size: { sm: 's' } }, introspection: true });
-	const hidden = sv({ extend: shown, variants: {}, introspection: false });
-	const merged = sv({ extend: [hidden, shown], variants: {} });
-
-	// @ts-expect-error - introspection stays off
-	void merged.getVariantValues;
-	t.notOk('getVariantValues' in merged, 'introspection stays off');
 
 	t.end();
 });
@@ -1057,41 +765,6 @@ t.test('a child name is checked against inherited presets and groups', (t) => {
 	t.end();
 });
 
-t.test('parents must not give one name two meanings', (t) => {
-	const preset = sv({
-		variants: { size: { sm: 's' } },
-		presets: { tone: { size: 'sm' } }
-	});
-	const toned = sv({ variants: { tone: { warm: 'w' } } });
-	const grouped = sv({ slots: { a: 'a' }, groups: { g: ['a'] } });
-	const slotted = sv({ slots: { g: 'g' } });
-
-	t.throws(
-		// @ts-expect-error - one parent's preset is another's variant
-		() => sv({ extend: [preset, toned], variants: {} }),
-		{ message: 'Preset "tone" cannot have the same name as a variant' },
-		'a preset then a variant'
-	);
-	t.throws(
-		// @ts-expect-error - one parent's variant is another's preset
-		() => sv({ extend: [toned, preset], variants: {} }),
-		{ message: 'Preset "tone" cannot have the same name as a variant' },
-		'a variant then a preset'
-	);
-	t.throws(
-		// @ts-expect-error - one parent's group is another's slot
-		() => sv({ extend: [grouped, slotted], variants: {} }),
-		{ message: 'Group "g" cannot have the same name as a slot' },
-		'a group then a slot'
-	);
-	t.doesNotThrow(
-		() => sv({ extend: [preset, grouped], variants: {} }),
-		'distinct names'
-	);
-
-	t.end();
-});
-
 t.test('introspection types follow the merged values', (t) => {
 	const parent = sv({
 		slots: { icon: 'i' },
@@ -1113,34 +786,6 @@ t.test('introspection types follow the merged values', (t) => {
 	t.equal(icon, 'pi', 'the inherited slot class');
 	t.equal(joined, 'pl cl', 'two classes joined');
 	t.equal(ctaSize, 'sm', 'a preset both define, the child winning');
-
-	t.end();
-});
-
-t.test('a parent requiring every variant keeps to its own', (t) => {
-	const toned = sv({ variants: { tone: { soft: 'opacity-80' } } });
-	const sized = sv({
-		variants: { size: { sm: 'text-sm' } },
-		slots: { icon: 'size-4' },
-		requiredVariants: true,
-		multiSlots: true
-	});
-	const child = sv({ extend: [toned, sized], variants: {} });
-	const { base, icon } = child({ size: 'sm' });
-
-	t.equal(base(), 'text-sm', 'tone stays optional');
-	t.equal(icon(), 'size-4', 'slots of the parent are multi slots');
-
-	t.end();
-});
-
-t.test('an empty extend list is the same as none', (t) => {
-	const button = sv('btn', {
-		extend: [],
-		variants: { size: { sm: 'text-sm' } }
-	});
-
-	t.equal(button({ size: 'sm' }), 'btn text-sm', 'plain component');
 
 	t.end();
 });
@@ -1208,10 +853,10 @@ t.test('throws when extend names something other than a component', (t) => {
 		'plain function'
 	);
 	t.throws(
-		// @ts-expect-error - not an sv() component
-		() => sv({ extend: [notComponent], variants: {} }),
+		// @ts-expect-error - a list of components is not one
+		() => sv({ extend: [sv({ variants: {} })], variants: {} }),
 		{ message: 'extend must be an sv() component' },
-		'in a list'
+		'a list'
 	);
 
 	t.end();
@@ -1224,13 +869,7 @@ t.test('throws for a config with extend but no slots or variants', (t) => {
 		// @ts-expect-error - a config defines slots or variants
 		() => sv({ extend: parent, base: 'b' }),
 		{ message: 'A config with "extend" must define "slots" or "variants"' },
-		'a single parent'
-	);
-	t.throws(
-		// @ts-expect-error - a config defines slots or variants
-		() => sv('b', { extend: [parent] }),
-		{ message: 'A config with "extend" must define "slots" or "variants"' },
-		'a list of parents'
+		'a parent'
 	);
 	t.equal(sv({ extend: true }), 'extend', 'a class named extend is one');
 	t.equal(sv({ extend: [true] }), 'extend', 'whatever its condition');
@@ -1399,15 +1038,6 @@ type AssertTLifted = undefined extends VariantProps<typeof _tLifted>['intent']
 	? true
 	: false;
 const _assertTLifted: AssertTLifted = true;
-
-// Several parents merge their variants
-const _tOther = sv({ variants: { tone: { soft: 'opacity-80' } } });
-const _tMulti = sv({ extend: [_tParent, _tOther], variants: {} });
-
-type AssertTMulti = 'tone' extends keyof VariantProps<typeof _tMulti>
-	? true
-	: false;
-const _assertTMulti: AssertTMulti = true;
 
 // Introspection is inherited from the last parent
 const _tIntro = sv({ variants: { size: { sm: 'a' } }, introspection: true });

@@ -58,10 +58,6 @@ type ValuePlace = { holder: Node; value: Node };
 // Whether `value`, written in `holder`, is passed on as part of it.
 type PassesOn = (holder: Node, value: Node) => boolean;
 
-// Where a value is written, past any type-only wrappers and, for an element,
-// its list.
-type ValueHolder = ValuePlace & { inList: boolean };
-
 // Type-only wrappers (`as`, `satisfies`, `!`, `<T>`, and type arguments given
 // without a call, `sv<T>`), which the TypeScript parser adds and ESTree's own
 // node types don't list, and the optional-chain wrapper around `a?.b` /
@@ -591,43 +587,27 @@ export const findValuePlace = (
 	return { holder, value };
 };
 
-// Where `node` is written, past any type-only wrappers around it and, once, a
-// list holding it.
-const getValueHolder = (node: Node, sourceCode: SourceCode): ValueHolder => {
-	let inList = false;
-	const place = findValuePlace(node, sourceCode, (ancestor) => {
-		if (isTransparentWrapper(ancestor)) {
-			return true;
-		}
-
-		if (ancestor.type === 'ArrayExpression' && !inList) {
-			inList = true;
-
-			return true;
-		}
-
-		return false;
-	});
-
-	return { ...place, inList };
-};
-
 /**
  * Whether the value of `node` is named as a parent in this file: written as an
- * `extend` value, alone or in its list, or held in a variable read there,
- * straight or through other variables.
+ * `extend` value, or held in a variable read there, straight or through other
+ * variables.
  */
 export const isExtendedInFile = (
 	node: Node,
 	sourceCode: SourceCode
 ): boolean => {
-	const { holder, value, inList } = getValueHolder(node, sourceCode);
+	// Type-only wrappers pass the value on
+	const { holder, value } = findValuePlace(
+		node,
+		sourceCode,
+		isTransparentWrapper
+	);
 
 	if (holder.type === 'Property') {
 		return holder.value === value && getKeyName(holder) === 'extend';
 	}
 
-	if (inList || holder.type !== 'VariableDeclarator') {
+	if (holder.type !== 'VariableDeclarator') {
 		return false;
 	}
 
