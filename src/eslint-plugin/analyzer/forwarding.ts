@@ -9,7 +9,6 @@ import type {
 	ObjectExpression,
 	ObjectPattern,
 	Pattern,
-	Program,
 	VariableDeclarator
 } from 'estree';
 import { getOrCreate } from '../map-utils.ts';
@@ -78,10 +77,7 @@ import {
 	type StyledClasses,
 	type StyledContext
 } from './styled-values.ts';
-import {
-	forEachStringLiteralElement,
-	type PresetValues
-} from './token-extraction.ts';
+import { type PresetValues } from './token-extraction.ts';
 import { createTrackedCallResolver } from './tracked-calls.ts';
 import { readTypedProps } from './typed-props.ts';
 
@@ -116,9 +112,7 @@ type ForwardTarget = StyledClasses & {
 };
 
 /** What a component merges its class props into: each part. */
-export type ForwardedStyles = {
-	targets: ReadonlyArray<ForwardTarget>;
-};
+export type ForwardedStyles = ReadonlyArray<ForwardTarget>;
 
 // The values an element passes its props as.
 type SitePropValues = Map<string, ReadonlySet<string> | null>;
@@ -153,7 +147,6 @@ type ReplacedAttribute<T> = readonly [T, ReadonlySet<string>];
 
 /** A file's scan, as the module cache analyzes it. */
 export type ModuleScan = {
-	ast: Program;
 	moduleScope: Scope.Scope;
 	forwarded: ReadonlyMap<Component, ForwardedStyles>;
 	ctx: StyledContext;
@@ -637,12 +630,6 @@ const getPresetProp = ({
 	return null;
 };
 
-// Whether the class attribute an element is written with reaches a part.
-const isTargetOf =
-	(site: ComponentSite) =>
-	({ classProps }: ForwardTarget): boolean =>
-		classProps.has(site.prop);
-
 /**
  * The classes a forwarded part applies at an element. Later steps win, as at
  * runtime: the preset the element passes, then the props a call spreading the
@@ -652,29 +639,35 @@ export const getSiteTargets = (
 	styles: ForwardedStyles,
 	site: ComponentSite
 ): StyledClasses[] =>
-	styles.targets.filter(isTargetOf(site)).map((target) => {
-		const matchers = new Map(target.matchers);
-		const presetProp = getPresetProp(target);
-		const passed = getSitePassed(target, site.props);
+	styles
+		.filter(({ classProps }) => classProps.has(site.prop))
+		.map((target) => {
+			const matchers = new Map(target.matchers);
+			const presetProp = getPresetProp(target);
+			const passed = getSitePassed(target, site.props);
 
-		if (presetProp !== null) {
-			const value = readSiteProp(site.props, presetProp);
+			if (presetProp !== null) {
+				const value = readSiteProp(site.props, presetProp);
 
-			if (value !== undefined) {
-				applySitePreset(matchers, target.styles, passed, value);
+				if (value !== undefined) {
+					applySitePreset(matchers, target.styles, passed, value);
+				}
 			}
-		}
 
-		if (target.spread !== null) {
-			applySpreadProps(matchers, passed, target.spread, site.props);
-		}
+			if (target.spread !== null) {
+				applySpreadProps(matchers, passed, target.spread, site.props);
+			}
 
-		for (const [variant, prop] of target.variantProps) {
-			setSiteVariant(matchers, variant, readSiteProp(site.props, prop));
-		}
+			for (const [variant, prop] of target.variantProps) {
+				setSiteVariant(
+					matchers,
+					variant,
+					readSiteProp(site.props, prop)
+				);
+			}
 
-		return { ...target, matchers };
-	});
+			return { ...target, matchers };
+		});
 
 export const createForwardingScan = (
 	context: Rule.RuleContext,
@@ -683,7 +676,7 @@ export const createForwardingScan = (
 ): ForwardingScan => {
 	const { sourceCode } = context;
 	const ctx = createTrackedCallResolver(context, createForwardingScan, alias);
-	const forwarded = new Map<Component, ForwardedStyles>();
+	const forwarded = new Map<Component, ForwardTarget[]>();
 	// Where a component's `class` prop can be read from: the binding a props
 	// pattern put it in, or an object holding the whole props — the props
 	// parameter, a `defineProps()` result, or a view derived from either
@@ -1514,9 +1507,7 @@ export const createForwardingScan = (
 			return;
 		}
 
-		const kept = forwarded.get(component)?.targets ?? [];
-
-		forwarded.set(component, { targets: [...kept, ...targets] });
+		getOrCreate(forwarded, component, () => []).push(...targets);
 	};
 
 	// Every position a component forwards a class prop into is kept, as any
@@ -1554,48 +1545,26 @@ export const createForwardingScan = (
 		);
 	};
 
-	// Records the props a runtime props declaration names: in an array of
-	// names, or as the keys of an object.
-	const addDeclaredProps = (declaration: Node) => {
+	// The names a runtime props declaration gives, in an array of names or as
+	// the keys of an object, and whether they could be read in full.
+	const readDeclaredNames = (declaration: Node): KeyList => {
 		const resolved = ctx.resolve(declaration);
 
 		if (resolved.type === 'ObjectExpression') {
-			for (const name of getProperties(resolved).keys()) {
-				declaredProps.add(name);
-			}
-
-			return;
+			return {
+				keys: [...getProperties(resolved).keys()],
+				complete: getStrictProperties(resolved) !== null
+			};
 		}
 
-		forEachStringLiteralElement(resolved, sourceCode, (name) => {
-			declaredProps.add(name);
-		});
+		return readKeyList(resolved);
 	};
 
-	// The names a runtime props declaration gives, or null when it can't be
-	// read in full.
-	const readDeclaredNames = (
-		declaration: Node
-	): ReadonlySet<string> | null => {
-		const resolved = ctx.resolve(declaration);
-
-		if (resolved.type === 'ObjectExpression') {
-			const properties = getStrictProperties(resolved);
-
-			if (properties === null) {
-				return null;
-			}
-
-			return new Set(properties.keys());
+	// Records the props a runtime props declaration names.
+	const addDeclaredProps = (declaration: Node) => {
+		for (const name of readDeclaredNames(declaration).keys) {
+			declaredProps.add(name);
 		}
-
-		const { keys, complete } = readKeyList(resolved);
-
-		if (!complete) {
-			return null;
-		}
-
-		return new Set(keys);
 	};
 
 	// The props a `props` option declares, as its template reads them: only
@@ -1603,15 +1572,15 @@ export const createForwardingScan = (
 	// as any name the template reads may then be a prop or come from
 	// elsewhere (`data()`, `computed`, what `setup()` returns).
 	const readOptionsProps = (declaration: Node): PropsObject | null => {
-		const names = readDeclaredNames(declaration);
+		const { keys, complete } = readDeclaredNames(declaration);
 
-		if (names === null) {
+		if (!complete) {
 			return null;
 		}
 
 		return {
 			...wholeProps(sourceCode.ast, readRuntimeDefaults(declaration)),
-			picked: names
+			picked: new Set(keys)
 		};
 	};
 
@@ -2283,7 +2252,6 @@ export const createForwardingScan = (
 			}
 
 			handlers.onExit({
-				ast: sourceCode.ast,
 				moduleScope: moduleScope(),
 				forwarded,
 				ctx

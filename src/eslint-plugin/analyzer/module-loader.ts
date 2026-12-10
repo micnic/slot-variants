@@ -406,12 +406,13 @@ const toExportStep = (
 // A single-file component (Svelte, Vue) declares no export of its own: the
 // module itself is what a default import receives, after any it declares.
 const analyzeScan = (scan: ModuleScan): ModuleAnalysis => {
+	const { sourceCode } = scan.ctx;
 	const { named, starSources } = collectExportTable(
-		scan.ast,
-		scan.ctx.sourceCode
+		sourceCode.ast,
+		sourceCode
 	);
 	const exports = new Map<string, ExportStep[]>();
-	const self = toStylesStep(scan.ast, scan.forwarded);
+	const self = toStylesStep(sourceCode.ast, scan.forwarded);
 
 	for (const [name, targets] of named) {
 		const steps = getOrCreate(exports, name, () => []);

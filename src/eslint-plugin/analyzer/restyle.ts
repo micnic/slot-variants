@@ -15,14 +15,13 @@ import {
 	getConflictKey
 } from '../tailwind-categories.ts';
 import { isClassListMatch } from './call-matching.ts';
+import { collectSlotKeyedProperties } from './properties.ts';
 import { hasIsolatedQuasis } from './static-predicates.ts';
 import {
-	forEachOverrideTarget,
 	getSlotTokenMaps,
 	type Invocation,
 	resolveReactive,
 	resolveStyledClasses,
-	resolveTargetSlots,
 	type StyledClasses,
 	type StyledContext
 } from './styled-values.ts';
@@ -192,11 +191,9 @@ export const collectCallParts = (
 ) => {
 	const start = parts.literals.length;
 
-	for (const arg of node.arguments) {
-		if (arg.type !== 'SpreadElement') {
-			collectParts(arg, ctx, parts);
-		}
-	}
+	forEachStaticItem(node.arguments, (arg) => {
+		collectParts(arg, ctx, parts);
+	});
 
 	for (const entry of parts.literals.slice(start)) {
 		parts.merged.add(entry);
@@ -417,10 +414,31 @@ const collectBranch = (
 	});
 };
 
+// The `class` / `className` value a call site passes, per slot or group it
+// targets: a slot-keyed object names them, read through `const` bindings and
+// type-only wrappers as the runtime sees the object itself; anything else
+// uses the `cn()` convention and targets `base`, or the slot already read.
+const getOverrideTargets = (
+	value: Node,
+	invocation: Invocation,
+	ctx: StyledContext
+): ReadonlyMap<string, Node> => {
+	if (invocation.slot !== null) {
+		return new Map([[invocation.slot, value]]);
+	}
+
+	const slotKeyed = collectSlotKeyedProperties(
+		ctx.resolve(value),
+		invocation.styles.slotNames
+	);
+
+	return slotKeyed ?? new Map([['base', value]]);
+};
+
 /**
  * The `class` / `className` value a call site passes, as one position per
  * slot it targets: the slot's own classes are the styled parts, and the value
- * written for that slot is walked next to them.
+ * written for that slot is walked next to them. A group targets its slots.
  */
 export const forEachOverrideParts = (
 	value: Node,
@@ -428,24 +446,18 @@ export const forEachOverrideParts = (
 	ctx: StyledContext,
 	visit: (parts: ClassParts) => void
 ) => {
-	const { styles } = invocation;
+	const { groupSlots } = invocation.styles;
 
-	forEachOverrideTarget(
-		value,
-		styles,
-		invocation.slot,
-		ctx,
-		(slotKey, node) => {
-			const parts = emptyParts();
+	for (const [slotKey, node] of getOverrideTargets(value, invocation, ctx)) {
+		const parts = emptyParts();
 
-			for (const slot of resolveTargetSlots(styles, slotKey)) {
-				parts.styled.push({ ...invocation, slot });
-			}
-
-			collectParts(node, ctx, parts);
-			visit(parts);
+		for (const slot of groupSlots.get(slotKey) ?? [slotKey]) {
+			parts.styled.push({ ...invocation, slot });
 		}
-	);
+
+		collectParts(node, ctx, parts);
+		visit(parts);
+	}
 };
 
 // An internal entry counts only when it can render under the variant values

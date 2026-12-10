@@ -1,15 +1,12 @@
 import type { Scope } from 'eslint';
 import type { Node, VariableDeclarator } from 'estree';
 import {
+	findValuePlace,
 	isExportedDeclaration,
 	isTransparentWrapper
 } from './const-bindings.ts';
 import { isStaticTernaryTemplate } from './static-predicates.ts';
 import type { StyledContext } from './styled-values.ts';
-
-// Where a value ends up: the node it's written in once passed on as part of
-// the values around it, and the value as written there.
-type ValuePlace = { holder: Node; value: Node };
 
 // Whether `value`, written in `holder`, is passed on as part of it: an element,
 // a property, a spread, a branch rather than a test, or a substitution of a
@@ -30,23 +27,6 @@ const passesOn = (holder: Node, value: Node): boolean => {
 		default:
 			return isTransparentWrapper(holder);
 	}
-};
-
-// Where `node` ends up, past every value that passes it on.
-const findValuePlace = (node: Node, ctx: StyledContext): ValuePlace => {
-	let holder: Node = ctx.sourceCode.ast;
-	let value = node;
-
-	for (const ancestor of ctx.sourceCode.getAncestors(node).reverse()) {
-		if (!passesOn(ancestor, value)) {
-			holder = ancestor;
-			break;
-		}
-
-		value = ancestor;
-	}
-
-	return { holder, value };
 };
 
 // Whether `declarator` stays in this module, and every read of what it
@@ -90,7 +70,7 @@ export const isClassValueOnly = (
 	ctx: StyledContext,
 	checked = new Set<Scope.Variable>()
 ): boolean => {
-	const { holder, value } = findValuePlace(node, ctx);
+	const { holder, value } = findValuePlace(node, ctx.sourceCode, passesOn);
 
 	if (holder.type === 'CallExpression') {
 		return (

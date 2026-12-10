@@ -447,12 +447,12 @@ const HINT_CATEGORIES: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
 	['image', ['image']],
 	['position', ['position', 'pos']],
 	['size', ['size']],
-	['length', ['width', 'size', 'length', 'pos', 'position']],
+	['length', ['width', 'size', 'pos', 'position']],
 	['percentage', ['pos', 'position', 'size']],
 	['number', ['weight', 'width', 'size']],
 	['family-name', ['family']],
 	['generic-name', ['family']],
-	['shadow', ['box', 'size', 'shadow']],
+	['shadow', ['box', 'size']],
 	['angle', ['angle']]
 ]);
 
@@ -523,37 +523,58 @@ const SEGMENT_OVERLAP_NODES: ReadonlySet<string> = new Set([
 	...SPACING_OVERLAP_NODES
 ]);
 
-// Prefixes classified by axisSpec whose bare form sets all axes: the category
-// picks between the whole-property node and a per-axis node.
-// `scale`/`skew` are deliberately excluded: unlike `gap`/`overflow`/
-// `overscroll`/`translate`/`inset`, tailwind-merge does not treat the bare
-// form as conflicting with its `-x`/`-y` siblings (they compose as
-// independent per-axis overrides). `translate` and `inset` have extra nodes
-// of their own in `CATEGORY_OVERLAP_NODES`, consulted first.
-const AXIS_OVERLAP_PREFIXES: ReadonlySet<string> = new Set([
-	'gap',
-	'overflow',
-	'overscroll',
-	'translate',
-	'inset'
-]);
+// The overlap nodes of a prefix whose bare form sets all axes: the
+// whole-property node, and one per axis. `scale`/`skew` deliberately have
+// none: unlike `gap`/`overflow`/`overscroll`/`translate`/`inset`,
+// tailwind-merge does not treat their bare form as conflicting with its
+// `-x`/`-y` siblings (they compose as independent per-axis overrides).
+const axisOverlapNodes = (
+	prefix: string,
+	axes: ReadonlyArray<string>
+): Map<string, string> =>
+	new Map([
+		['all', prefix],
+		...axes.map((axis) => [axis, `${prefix}-${axis}`] as const)
+	]);
 
 // Segment -> category -> overlap node, for the families whose node is a
-// plain lookup of the value category. A category missing here falls through
-// to the per-axis naming for an `AXIS_OVERLAP_PREFIXES` family, and to no node
-// otherwise.
+// lookup of the value category. A category missing here has no node.
 const CATEGORY_OVERLAP_NODES: ReadonlyMap<
 	string,
 	ReadonlyMap<string, string>
 > = new Map([
+	['gap', axisOverlapNodes('gap', ['x', 'y'])],
+	['overflow', axisOverlapNodes('overflow', ['x', 'y'])],
+	['overscroll', axisOverlapNodes('overscroll', ['x', 'y'])],
+	[
+		'rounded',
+		new Map([
+			['all', 'rounded'],
+			...CORNERS.map((corner) => [corner, `rounded-${corner}`] as const)
+		])
+	],
+	[
+		'border',
+		new Map([
+			['width', 'border-w'],
+			['color', 'border-color'],
+			...SIDES.flatMap((side) => [
+				[`${side}-width`, `border-w-${side}`] as const,
+				[`${side}-color`, `border-color-${side}`] as const
+			]),
+			['spacing-all', 'border-spacing'],
+			['spacing-x', 'border-spacing-x'],
+			['spacing-y', 'border-spacing-y']
+		])
+	],
 	// `translate-none` resets every axis including `z`, unlike the bare form
 	// (which only reaches `x`/`y` through the generic axis handling) — see
 	// `translateSpec` and the `translate-none` entry in `OVERLAP_COVERS`.
 	[
 		'translate',
 		new Map([
-			['none', 'translate-none'],
-			['z', 'translate-z']
+			...axisOverlapNodes('translate', ['x', 'y', 'z']),
+			['none', 'translate-none']
 		])
 	],
 	// `inset-s`/`inset-e` are tailwind-merge's own aliases for the standalone
@@ -562,6 +583,7 @@ const CATEGORY_OVERLAP_NODES: ReadonlyMap<
 	[
 		'inset',
 		new Map([
+			...axisOverlapNodes('inset', ['x', 'y', 'bs', 'be']),
 			['s', 'start'],
 			['e', 'end']
 		])
@@ -738,64 +760,6 @@ const buildOverlapNeighborsMap = (): ReadonlyMap<
 	return map;
 };
 
-const getAxisOverlapNode = (
-	segment: string,
-	category: string
-): string | null => {
-	if (category === 'all') {
-		return segment;
-	}
-
-	if (
-		category === 'x' ||
-		category === 'y' ||
-		category === 'bs' ||
-		category === 'be'
-	) {
-		return `${segment}-${category}`;
-	}
-
-	return null;
-};
-
-const getRoundedOverlapNode = (category: string): string => {
-	if (category === 'all') {
-		return 'rounded';
-	}
-
-	// The remaining rounded categories are the corner names themselves.
-	return `rounded-${category}`;
-};
-
-const getBorderOverlapNode = (category: string): string | null => {
-	if (category === 'width') {
-		return 'border-w';
-	}
-
-	if (category === 'color') {
-		return 'border-color';
-	}
-
-	// A per-side width category is `${side}-width` (see `borderSideSpec`).
-	if (category.endsWith('-width')) {
-		return `border-w-${category.slice(0, -'-width'.length)}`;
-	}
-
-	// A per-side color category is `${side}-color` (see `borderSideSpec`).
-	if (category.endsWith('-color')) {
-		return `border-color-${category.slice(0, -'-color'.length)}`;
-	}
-
-	if (category.startsWith('spacing-')) {
-		return getAxisOverlapNode(
-			'border-spacing',
-			category.slice('spacing-'.length)
-		);
-	}
-
-	return null;
-};
-
 const NO_KEYWORDS: ReadonlyMap<string, string> = new Map();
 
 // x/y/z axis utilities (`gap-x`, `translate-y`, …); a bare value sets all axes.
@@ -842,7 +806,6 @@ const offsetSpec: PrefixSpec = {
 // side; an empty remainder is the bare 1px width form.
 const borderSideSpec: PrefixSpec = {
 	keywords: categoryMap([['color', COLOR_KEYWORDS]]),
-	short: 'width',
 	long: 'color',
 	namedColors: true,
 	fallback: 'width'
@@ -860,7 +823,6 @@ const shadowSizeSpec: PrefixSpec = {
 	// An untyped variable is the shadow itself (`text-shadow-(--x)`); a
 	// color needs the `color:` hint.
 	variable: 'size',
-	short: 'size',
 	long: 'color',
 	namedColors: true,
 	fallback: 'size'
@@ -927,8 +889,6 @@ const sizeBoundSpec: PrefixSpec = {
 // color, so they all share one category regardless of shape.
 const colorSpec: PrefixSpec = {
 	keywords: NO_KEYWORDS,
-	short: 'color',
-	long: 'color',
 	fallback: 'color'
 };
 
@@ -950,8 +910,6 @@ const gradientStopSpec: PrefixSpec = {
 // hyphenated one (`ease-in`/`ease-in-out`, `scheme-dark`/`scheme-only-dark`).
 const unifiedSpec: PrefixSpec = {
 	keywords: NO_KEYWORDS,
-	short: 'value',
-	long: 'value',
 	fallback: 'value'
 };
 
@@ -993,8 +951,6 @@ const transitionSpec: PrefixSpec = {
 // (`inline-flex inline-4` is valid together).
 const inlineSpec: PrefixSpec = {
 	keywords: categoryMap([['display', ['block', 'flex', 'table', 'grid']]]),
-	short: 'value',
-	long: 'value',
 	fallback: 'value'
 };
 
@@ -1014,7 +970,6 @@ const lineSpec: PrefixSpec = {
 // (`mask-t-from-30% mask-t-from-red-500` is valid together).
 const maskStopSpec: PrefixSpec = {
 	keywords: categoryMap([['color', COLOR_KEYWORDS]]),
-	short: 'pos',
 	long: 'color',
 	namedColors: true,
 	fallback: 'pos'
@@ -1040,7 +995,6 @@ const maskDirectionSpec: PrefixSpec = {
 const maskAngleStopSpec: PrefixSpec = {
 	keywords: NO_KEYWORDS,
 	nested: MASK_STOPS,
-	short: 'angle',
 	fallback: 'angle'
 };
 
@@ -1193,7 +1147,6 @@ const PREFIX_SPECS: ReadonlyMap<string, PrefixSpec> = new Map(
 				['opacity', ['opacity']]
 			]),
 			reverseComposes: true,
-			long: 'color',
 			fallback: 'color'
 		},
 		decoration: {
@@ -1278,8 +1231,6 @@ const PREFIX_SPECS: ReadonlyMap<string, PrefixSpec> = new Map(
 		caret: colorSpec,
 		placeholder: {
 			keywords: categoryMap([['opacity', ['opacity']]]),
-			short: 'color',
-			long: 'color',
 			fallback: 'color'
 		},
 		from: gradientStopSpec,
@@ -1580,14 +1531,6 @@ const OVERLAP_COVERS: ReadonlyMap<string, ReadonlyArray<string>> = new Map<
 
 const OVERLAP_NEIGHBORS = buildOverlapNeighborsMap();
 
-const SEGMENT_OVERLAP_HANDLERS: ReadonlyMap<
-	string,
-	(category: string) => string | null
-> = new Map([
-	['rounded', getRoundedOverlapNode],
-	['border', getBorderOverlapNode]
-]);
-
 const resolveExclusiveGroups = (
 	option: ExclusiveGroupsOption
 ): ReadonlyArray<ReadonlyArray<string>> => {
@@ -1652,7 +1595,7 @@ const isArbitraryColorValue = (segment: string): boolean => {
 
 	const inner = segment.slice(1);
 
-	if (inner.startsWith('#') || inner.startsWith('color:')) {
+	if (inner.startsWith('#')) {
 		return true;
 	}
 
@@ -1906,23 +1849,7 @@ const getOverlapNode = (segment: string, category: string): string | null => {
 		return segment;
 	}
 
-	const categoryNode = CATEGORY_OVERLAP_NODES.get(segment)?.get(category);
-
-	if (categoryNode !== undefined) {
-		return categoryNode;
-	}
-
-	const handler = SEGMENT_OVERLAP_HANDLERS.get(segment);
-
-	if (handler) {
-		return handler(category);
-	}
-
-	if (AXIS_OVERLAP_PREFIXES.has(segment)) {
-		return getAxisOverlapNode(segment, category);
-	}
-
-	return null;
+	return CATEGORY_OVERLAP_NODES.get(segment)?.get(category) ?? null;
 };
 
 // The `prefix` option in the form `getConflictKey` wants it. Tailwind v3 writes

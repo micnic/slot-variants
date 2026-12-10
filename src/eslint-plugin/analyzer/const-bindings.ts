@@ -51,9 +51,16 @@ type TemplateContainer = ParentedNode & {
 	references: ReadonlyArray<TemplateReference>;
 };
 
-// Where a value is written: the node holding it, and the value as written
-// there, with any type-only wrappers and, for an element, its list.
-type ValueHolder = { holder: Node; value: Node; inList: boolean };
+// Where a value ends up: the node it's written in once passed on as part of
+// the values around it, and the value as written there.
+type ValuePlace = { holder: Node; value: Node };
+
+// Whether `value`, written in `holder`, is passed on as part of it.
+type PassesOn = (holder: Node, value: Node) => boolean;
+
+// Where a value is written, past any type-only wrappers and, for an element,
+// its list.
+type ValueHolder = ValuePlace & { inList: boolean };
 
 // Type-only wrappers (`as`, `satisfies`, `!`, `<T>`, and type arguments given
 // without a call, `sv<T>`), which the TypeScript parser adds and ESTree's own
@@ -561,30 +568,48 @@ export const isSharedConfig = (
 	!isWithinNode(sourceCode, config, call) &&
 	!call.arguments.some((arg) => readsUnsharedConst(sourceCode, arg, config));
 
+/**
+ * Where `node` ends up, past every ancestor that passes it on.
+ */
+export const findValuePlace = (
+	node: Node,
+	sourceCode: SourceCode,
+	passesOn: PassesOn
+): ValuePlace => {
+	let holder: Node = sourceCode.ast;
+	let value = node;
+
+	for (const ancestor of sourceCode.getAncestors(node).reverse()) {
+		if (!passesOn(ancestor, value)) {
+			holder = ancestor;
+			break;
+		}
+
+		value = ancestor;
+	}
+
+	return { holder, value };
+};
+
 // Where `node` is written, past any type-only wrappers around it and, once, a
 // list holding it.
 const getValueHolder = (node: Node, sourceCode: SourceCode): ValueHolder => {
-	let holder: Node = sourceCode.ast;
-	let value = node;
 	let inList = false;
-
-	for (const ancestor of sourceCode.getAncestors(node).reverse()) {
+	const place = findValuePlace(node, sourceCode, (ancestor) => {
 		if (isTransparentWrapper(ancestor)) {
-			value = ancestor;
-			continue;
+			return true;
 		}
 
 		if (ancestor.type === 'ArrayExpression' && !inList) {
-			value = ancestor;
 			inList = true;
-			continue;
+
+			return true;
 		}
 
-		holder = ancestor;
-		break;
-	}
+		return false;
+	});
 
-	return { holder, value, inList };
+	return { ...place, inList };
 };
 
 /**

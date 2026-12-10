@@ -45,7 +45,6 @@ import {
 	type RawConfig,
 	type RequiredVariants,
 	type RunFn,
-	type RuntimeClassValue,
 	type RuntimeProps,
 	type StringKeyof,
 	type SV,
@@ -71,21 +70,6 @@ const { assign, entries, hasOwn, keys } = Object;
 
 // The props of a call without any, shared since nothing writes to them.
 const emptyProps: RuntimeProps = {};
-
-const mergeMultiSlotClass = (
-	config: CompiledConfig,
-	outerClass: RuntimeClassValue | undefined,
-	innerClass: RuntimeClassValue,
-	slotKey: string
-): RuntimeClassValue => {
-	// Expanding groups gathers every outer class per slot, in order, so the
-	// inner class appended below follows all of them.
-	const merged = getClassBySlot(config, outerClass);
-
-	merged[slotKey] = cn(merged[slotKey], innerClass);
-
-	return merged;
-};
 
 /**
  * Fills in the outer preset's values as props where the outer props pass
@@ -171,12 +155,12 @@ const buildSlotFn =
 		const mergedProps = mergeSlotFnProps(config, outerProps, innerProps);
 
 		if (innerClass !== undefined) {
-			mergedProps.class = mergeMultiSlotClass(
-				config,
-				outerClass,
-				innerClass,
-				slotKey
-			);
+			// Expanding groups gathers every outer class per slot, in order,
+			// so the inner class appended below follows all of them.
+			const merged = getClassBySlot(config, outerClass);
+
+			merged[slotKey] = cn(merged[slotKey], innerClass);
+			mergedProps.class = merged;
 		}
 
 		return readSlot(run(mergedProps), slotKey);

@@ -237,15 +237,15 @@ const normalizeVariantValue = (variantValue: RuntimeVariantConfigValue) => {
 		} satisfies NormalizedVariantValues;
 	}
 
-	if (isBooleanVariantRecord(variantValue)) {
+	const result = withoutUndefinedValues(variantValue);
+
+	if (isBooleanVariantRecord(result)) {
 		return {
 			true: '',
 			false: '',
-			...withoutUndefinedValues(variantValue)
+			...result
 		} satisfies NormalizedVariantValues;
 	}
-
-	const result = withoutUndefinedValues(variantValue);
 
 	// A record mixing a boolean key with named ones takes both booleans; the
 	// one it doesn't name follows the written keys and applies nothing.

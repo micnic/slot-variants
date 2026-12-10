@@ -127,7 +127,9 @@ const getTokenRange = (
 	return offsets;
 };
 
-const pushTokensFromText = (
+// Exported for `no-restyle`, which tokenizes markup class text that no estree
+// string literal covers, like the text runs of a Svelte `class` attribute.
+export const pushTokensFromText = (
 	text: string,
 	offsets: TokenOffsets,
 	{ slot, source, entries }: TokenSink
@@ -138,20 +140,6 @@ const pushTokensFromText = (
 
 		entries.push({ source, slot, token, start, end });
 	}
-};
-
-// Exported for `no-restyle`, which tokenizes markup class text that no estree
-// string literal covers, like the text runs of a Svelte `class` attribute.
-export const pushBaseTokensFromText = (
-	text: string,
-	base: number,
-	entries: Entry[]
-) => {
-	pushTokensFromText(text, base, {
-		slot: 'base',
-		source: EMPTY_MATCHERS,
-		entries
-	});
 };
 
 // The tokens of a string literal or template quasi spanning `range`. Raw text

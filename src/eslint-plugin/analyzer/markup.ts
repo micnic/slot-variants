@@ -1,7 +1,7 @@
 import type { Rule, SourceCode } from 'eslint';
 import type { Expression, Identifier, Node } from 'estree';
 import { isSeparatedText } from './literals.ts';
-import { pushBaseTokensFromText } from './token-extraction.ts';
+import { createBaseContext, pushTokensFromText } from './token-extraction.ts';
 import type { Entry } from './token-model.ts';
 
 // Minimal shapes for the framework AST nodes this rule reads. They are
@@ -264,14 +264,15 @@ export const pushRawRangeTokens = (
 ) => {
 	const raw = sourceCode.getText().slice(start, end);
 	const quote = raw[0];
+	const sink = createBaseContext(literals, sourceCode);
 
 	if (quote === '"' || quote === "'") {
-		pushBaseTokensFromText(raw.slice(1, -1), start + 1, literals);
+		pushTokensFromText(raw.slice(1, -1), start + 1, sink);
 
 		return;
 	}
 
-	pushBaseTokensFromText(raw, start, literals);
+	pushTokensFromText(raw, start, sink);
 };
 
 // Whether whitespace separates a Svelte attribute part from the substitutions

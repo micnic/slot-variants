@@ -250,10 +250,6 @@ const reportConflicts = (
 	// Only the entries rendering with another token are reported, and named:
 	// one exclusive with all of them never conflicts.
 	for (const colliding of collectCollisions(groups)) {
-		if (colliding.length === 0) {
-			continue;
-		}
-
 		const tokens = [...new Set(colliding.map(({ token }) => token))]
 			.sort()
 			.join(', ');
@@ -427,14 +423,12 @@ const reportDuplicateTokens = (
 	pickReported: PickReported
 ) => {
 	for (const [token, list] of tokenMap) {
-		const repeated = pickColliding(list, canCoRender);
-
-		if (repeated.length > 0) {
-			reportEntryList(context, pickReported(repeated), messageId, {
-				token,
-				...data
-			});
-		}
+		reportEntryList(
+			context,
+			pickReported(pickColliding(list, canCoRender)),
+			messageId,
+			{ token, ...data }
+		);
 	}
 };
 

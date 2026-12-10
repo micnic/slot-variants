@@ -36,7 +36,6 @@ import {
 	namesParents
 } from './static-predicates.ts';
 import {
-	collectSlotKeyedProperties,
 	getClassValue,
 	getConfigRecord,
 	getConfigSlotNames,
@@ -1664,42 +1663,6 @@ export const resolveStyledClasses = (
 };
 
 /**
- * The `class` / `className` value a call site passes, split per targeted slot.
- * A slot-keyed object targets the named slots (or groups); anything else uses
- * the `cn()` convention and targets `base`.
- */
-export const forEachOverrideTarget = (
-	value: Node,
-	styles: InternalStyles,
-	pinnedSlot: string | null,
-	ctx: StyledContext,
-	visit: (slot: string, node: Node) => void
-) => {
-	if (pinnedSlot !== null) {
-		visit(pinnedSlot, value);
-
-		return;
-	}
-
-	// Read through `const` bindings and type-only wrappers, as the runtime
-	// sees the object itself.
-	const slotKeyed = collectSlotKeyedProperties(
-		ctx.resolve(value),
-		styles.slotNames
-	);
-
-	if (slotKeyed === null) {
-		visit('base', value);
-
-		return;
-	}
-
-	for (const [slot, node] of slotKeyed) {
-		visit(slot, node);
-	}
-};
-
-/**
  * The `class` / `className` a call site's props pass, spread ones included.
  * A written `class` no spread may replace is all there is, as `sv()` reads
  * `class` before `className`; a spread may still pass `class` over a written
@@ -1714,24 +1677,13 @@ export const readOverride = (
 
 	if (
 		spreads === null ||
-		(value !== null &&
-			value === read.get('class') &&
-			!overridable.has('class'))
+		(value === read.get('class') && !overridable.has('class'))
 	) {
 		return { value, spreads: NO_SPREADS };
 	}
 
 	return { value, spreads };
 };
-
-/**
- * The real slots an override key names: a group expands to its member slots,
- * any other key stands for itself.
- */
-export const resolveTargetSlots = (
-	styles: InternalStyles,
-	slot: string
-): ReadonlyArray<string> => styles.groupSlots.get(slot) ?? [slot];
 
 /**
  * The token maps a slot's internal classes can sit in: its own, plus that of
