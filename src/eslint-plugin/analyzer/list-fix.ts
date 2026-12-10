@@ -136,19 +136,6 @@ const getListElement = (
 	return { range, before, after };
 };
 
-// Whether any comment lies within `[start, end]`, so removing that range would
-// silently delete it.
-const hasCommentInRange = (
-	sourceCode: SourceCode,
-	comments: ReadonlyArray<Comment>,
-	[start, end]: AST.Range
-): boolean =>
-	comments.some((comment) => {
-		const [commentStart, commentEnd] = sourceCode.getRange(comment);
-
-		return commentStart >= start && commentEnd <= end;
-	});
-
 // Removes `range` unless one of `comments` would go with it.
 const removeRangeKeepingComments = (
 	fixer: Rule.RuleFixer,
@@ -156,7 +143,14 @@ const removeRangeKeepingComments = (
 	comments: ReadonlyArray<Comment>,
 	range: AST.Range
 ): Rule.Fix | null => {
-	if (hasCommentInRange(sourceCode, comments, range)) {
+	const [start, end] = range;
+	const hasComment = comments.some((comment) => {
+		const [commentStart, commentEnd] = sourceCode.getRange(comment);
+
+		return commentStart >= start && commentEnd <= end;
+	});
+
+	if (hasComment) {
 		return null;
 	}
 

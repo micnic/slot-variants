@@ -27,11 +27,12 @@ import {
 } from './styled-values.ts';
 import { isSideEffectFree } from './side-effects.ts';
 import {
-	extractCnRecordClassTokens,
+	createBaseContext,
 	extractCnTokens,
+	extractRecordClassTokens,
 	forEachRecordClass,
 	forEachStaticItem,
-	pushBaseQuasiTokens,
+	pushQuasiTokens,
 	readBranchCondition
 } from './token-extraction.ts';
 import {
@@ -347,7 +348,10 @@ const collectRecordParts = (
 ) => {
 	forEachRecordClass(node, (prop) => {
 		collectUnderCondition(prop.value, true, ctx, parts, () => {
-			extractCnRecordClassTokens(prop, parts.literals, ctx.sourceCode);
+			extractRecordClassTokens(
+				prop,
+				createBaseContext(parts.literals, ctx.sourceCode)
+			);
 		});
 	});
 };
@@ -364,7 +368,7 @@ const collectTemplateParts = (
 		return;
 	}
 
-	pushBaseQuasiTokens(node, parts.literals, ctx.sourceCode);
+	pushQuasiTokens(node, createBaseContext(parts.literals, ctx.sourceCode));
 
 	for (const expression of node.expressions) {
 		collectParts(expression, ctx, parts);
@@ -540,28 +544,6 @@ const reportEntry = (
 const entryKey = (entry: Entry): string =>
 	`${entry.start}:${entry.end}:${entry.token}`;
 
-const reportAgainstStyled = (
-	context: Rule.RuleContext,
-	styled: StyledClasses,
-	literals: ReadonlyArray<KeyedLiteral>,
-	reported: Set<string>,
-	options: ConflictOptions
-) => {
-	const internal = collectInternalClasses(styled, options);
-
-	for (const literal of literals) {
-		const key = entryKey(literal.entry);
-
-		if (reported.has(key)) {
-			continue;
-		}
-
-		if (reportEntry(context, literal, internal, styled.slot)) {
-			reported.add(key);
-		}
-	}
-};
-
 /**
  * Creates the reporter for one lint run: it reports each literal that
  * duplicates or collides with a class one of the styled parts applies, and
@@ -573,6 +555,24 @@ export const createLiteralReporter = (
 	options: ConflictOptions
 ): LiteralReporter => {
 	const reported = new Set<string>();
+	const reportAgainstStyled = (
+		styled: StyledClasses,
+		literals: ReadonlyArray<KeyedLiteral>
+	) => {
+		const internal = collectInternalClasses(styled, options);
+
+		for (const literal of literals) {
+			const key = entryKey(literal.entry);
+
+			if (reported.has(key)) {
+				continue;
+			}
+
+			if (reportEntry(context, literal, internal, styled.slot)) {
+				reported.add(key);
+			}
+		}
+	};
 
 	return (styled, literals, canPair = () => true) => {
 		// Nothing to check, or nothing to check against.
@@ -591,7 +591,7 @@ export const createLiteralReporter = (
 				canPair(styledIndex, literalIndex)
 			);
 
-			reportAgainstStyled(context, part, pairable, reported, options);
+			reportAgainstStyled(part, pairable);
 		});
 	};
 };

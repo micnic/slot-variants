@@ -36,6 +36,9 @@ type PropertyVisitor = (prop: Property) => void;
 // that can't be read may give it any.
 type SlotNames = ReadonlySet<string> | null;
 
+// What checking a config's class values reads at every level.
+type ConfigCheck = { context: Rule.RuleContext; slotNames: SlotNames };
+
 const CONFIG_CLASS_VALUE: StaticClassValueOptions = { cnStyle: false };
 
 const reportDynamic = (context: Rule.RuleContext, node: Node) => {
@@ -176,7 +179,7 @@ const forEachConfigProperty = (
 	context: Rule.RuleContext,
 	node: ObjectExpression,
 	visit: PropertyVisitor,
-	seen: Set<ObjectExpression>
+	seen = new Set<ObjectExpression>()
 ) => {
 	seen.add(node);
 
@@ -242,9 +245,8 @@ const forEachResolvedElement = (
 // A slot-keyed record holds one class value per slot; anything else is a plain
 // class value.
 const checkVariantBranchValue = (
-	context: Rule.RuleContext,
-	raw: Node,
-	slotNames: SlotNames
+	{ context, slotNames }: ConfigCheck,
+	raw: Node
 ) => {
 	const node = resolveStaticValue(raw, context.sourceCode);
 	const slotKeyed = collectSlotKeyedProperties(node, slotNames);
@@ -259,17 +261,14 @@ const checkVariantBranchValue = (
 	checkConfigClassValueIsStatic(context, node);
 };
 
-const checkVariantDefinition = (
-	context: Rule.RuleContext,
-	raw: Node,
-	slotNames: SlotNames
-) => {
+const checkVariantDefinition = (check: ConfigCheck, raw: Node) => {
+	const { context } = check;
 	const node = resolveStaticValue(raw, context.sourceCode);
 
 	// A record is keyed by variant value; anything else is a boolean shorthand.
 	if (node.type === 'ObjectExpression') {
 		forEachStaticProperty(context, node, (prop) => {
-			checkVariantBranchValue(context, prop.value, slotNames);
+			checkVariantBranchValue(check, prop.value);
 		});
 		return;
 	}
@@ -279,11 +278,11 @@ const checkVariantDefinition = (
 
 // Other keys on compound entries are runtime matchers and are not validated.
 const checkCompoundEntryProperty = (
-	context: Rule.RuleContext,
+	check: ConfigCheck,
 	prop: Property,
-	hasSlotsKey: boolean,
-	slotNames: SlotNames
+	hasSlotsKey: boolean
 ) => {
+	const { context } = check;
 	const key = getKeyName(prop);
 
 	if (key === 'class' || key === 'className') {
@@ -295,7 +294,7 @@ const checkCompoundEntryProperty = (
 			return;
 		}
 
-		checkVariantBranchValue(context, prop.value, slotNames);
+		checkVariantBranchValue(check, prop.value);
 		return;
 	}
 
@@ -309,23 +308,22 @@ const checkCompoundEntryProperty = (
 };
 
 const checkCompoundEntries = (
-	context: Rule.RuleContext,
+	check: ConfigCheck,
 	raw: Node,
-	hasSlotsKey: boolean,
-	slotNames: SlotNames
+	hasSlotsKey: boolean
 ) => {
+	const { context } = check;
+
 	forEachResolvedElement(context, raw, (element) => {
 		forEachResolvedProperty(context, element, (prop) => {
-			checkCompoundEntryProperty(context, prop, hasSlotsKey, slotNames);
+			checkCompoundEntryProperty(check, prop, hasSlotsKey);
 		});
 	});
 };
 
-const checkSvConfigProperty = (
-	context: Rule.RuleContext,
-	prop: Property,
-	slotNames: SlotNames
-) => {
+const checkSvConfigProperty = (check: ConfigCheck, prop: Property) => {
+	const { context } = check;
+
 	// A key left `undefined` is one the config doesn't set.
 	if (isUndefinedValue(resolveStaticValue(prop.value, context.sourceCode))) {
 		return;
@@ -347,18 +345,18 @@ const checkSvConfigProperty = (
 
 	if (key === 'variants') {
 		forEachResolvedProperty(context, prop.value, (variant) => {
-			checkVariantDefinition(context, variant.value, slotNames);
+			checkVariantDefinition(check, variant.value);
 		});
 		return;
 	}
 
 	if (key === 'compoundVariants') {
-		checkCompoundEntries(context, prop.value, false, slotNames);
+		checkCompoundEntries(check, prop.value, false);
 		return;
 	}
 
 	if (key === 'compoundSlots') {
-		checkCompoundEntries(context, prop.value, true, slotNames);
+		checkCompoundEntries(check, prop.value, true);
 	}
 };
 
@@ -374,14 +372,15 @@ export const checkSvConfig = (
 ) => {
 	const properties = getConfigProperties(configNode, context.sourceCode);
 	const effective = new Set(properties.values());
+	const check: ConfigCheck = { context, slotNames };
 	// A spread object's key that a later one overrides is never read.
 	const visit: PropertyVisitor = (prop) => {
 		if (effective.has(prop.value)) {
-			checkSvConfigProperty(context, prop, slotNames);
+			checkSvConfigProperty(check, prop);
 		}
 	};
 
-	forEachConfigProperty(context, configNode, visit, new Set());
+	forEachConfigProperty(context, configNode, visit);
 };
 
 export const checkCnArguments = (

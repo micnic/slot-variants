@@ -198,17 +198,14 @@ const collectDefaultExport = (
  * after a module's own targets for a name, since a name declared in the module
  * itself always wins over one it re-exports.
  */
-export const collectExportTable = (
-	ast: Program,
-	sourceCode: SourceCode
-): ExportTable => {
+export const collectExportTable = (sourceCode: SourceCode): ExportTable => {
 	const named = new Map<string, ExportTarget[]>();
 	const starSources: string[] = [];
 	const add: AddTarget = (name, target) => {
 		getOrCreate(named, name, () => []).push(target);
 	};
 
-	for (const node of ast.body) {
+	for (const node of sourceCode.ast.body) {
 		if (node.type === 'ExportAllDeclaration') {
 			// `export * as ns from` exports a namespace object, not the names
 			// inside it, so it never answers a plain name, and `export type *`

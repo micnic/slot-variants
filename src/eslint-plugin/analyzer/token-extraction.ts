@@ -51,6 +51,9 @@ type TokenExtractionContext = {
 // Where the tokens of a class string land, and what they render under.
 type TokenSink = Pick<TokenExtractionContext, 'slot' | 'source' | 'entries'>;
 
+// What a branch condition is added to, and the source it's read from.
+type ConditionContext = Pick<TokenExtractionContext, 'source' | 'sourceCode'>;
+
 // A token sink that also reads the literals' source text.
 type LiteralSink = TokenSink & Pick<TokenExtractionContext, 'sourceCode'>;
 
@@ -165,8 +168,10 @@ const pushLiteralTokens = (
 // The tokens of a template's quasis, the classes around its substitutions.
 // Callers make sure no token straddles a substitution. A quasi's text is read
 // from the source rather than its `raw` value, which turns a `\r\n` into a
-// `\n` and would shift every offset after one.
-const pushQuasiTokens = (node: TemplateLiteral, sink: LiteralSink) => {
+// `\n` and would shift every offset after one. Exported for `no-restyle`,
+// which reads the literal classes of a template whose substitutions aren't
+// static, so no other extraction covers them.
+export const pushQuasiTokens = (node: TemplateLiteral, sink: LiteralSink) => {
 	const { sourceCode } = sink;
 
 	for (const quasi of node.quasis) {
@@ -193,16 +198,6 @@ export const createBaseContext = (
 	entries,
 	sourceCode
 });
-
-// Exported for `no-restyle`, which reads the literal classes of a template
-// whose substitutions aren't static, so no other extraction covers them.
-export const pushBaseQuasiTokens = (
-	node: TemplateLiteral,
-	entries: Entry[],
-	sourceCode: SourceCode
-) => {
-	pushQuasiTokens(node, createBaseContext(entries, sourceCode));
-};
 
 // `text` is the literal's static (cooked) value, already read by the caller.
 const pushStringLiteralTokens = (
@@ -269,18 +264,19 @@ export const readBranchCondition = (
 	return { condition, holds };
 };
 
-// `source` under the branch of `test` that renders, its truthy one unless
-// `truthy` is false. Keyed on the condition's source text so the same
-// condition spelled twice resolves to one matcher. Leading `!` flips the branch
-// instead of the key, so `cond && a` and `!cond && b` land on opposite values
-// of one key; type-only wrappers are read through, so `cond!` is `cond`. A
-// literal condition adds no matcher: null for the branch it never renders.
+// The context's `source` under the branch of `test` that renders, its truthy
+// one unless `truthy` is false. Keyed on the condition's source text so the
+// same condition spelled twice resolves to one matcher. Leading `!` flips the
+// branch instead of the key, so `cond && a` and `!cond && b` land on opposite
+// values of one key; type-only wrappers are read through, so `cond!` is
+// `cond`. A literal condition adds no matcher: null for the branch it never
+// renders.
 const withCondition = (
-	source: VariantMatchers,
+	context: ConditionContext,
 	test: Node,
-	sourceCode: SourceCode,
 	truthy = true
 ): VariantMatchers | null => {
+	const { source, sourceCode } = context;
 	const { condition, holds } = readBranchCondition(test, truthy);
 	const constant = getConstantTruthiness(condition);
 
@@ -309,12 +305,7 @@ const extractUnderCondition = (
 	test: Node,
 	truthy = true
 ) => {
-	const source = withCondition(
-		context.source,
-		test,
-		context.sourceCode,
-		truthy
-	);
+	const source = withCondition(context, test, truthy);
 
 	if (source !== null) {
 		extractTokens(node, { ...context, source }, true);
@@ -365,15 +356,11 @@ export const forEachRecordClass = (
 // A record key applies when its value is truthy, so `{ a: cond }` is matched
 // like `cond && a`: keys under `cond` and `!cond` resolve as mutually
 // exclusive. A key whose value is always falsy never applies.
-const extractRecordClassTokens = (
+export const extractRecordClassTokens = (
 	prop: Property,
 	context: TokenExtractionContext
 ) => {
-	const source = withCondition(
-		context.source,
-		prop.value,
-		context.sourceCode
-	);
+	const source = withCondition(context, prop.value);
 
 	if (source !== null) {
 		pushRecordKeyTokens(prop, { ...context, source });
@@ -410,17 +397,6 @@ const extractConditionalTokens = (
 			},
 			true
 		);
-	}
-};
-
-const extractTernaryTemplateTokens = (
-	node: TemplateLiteral,
-	context: TokenExtractionContext
-) => {
-	pushQuasiTokens(node, context);
-
-	for (const expression of node.expressions) {
-		extractTokens(expression, context, true);
 	}
 };
 
@@ -463,7 +439,11 @@ const extractCnStyleTokens = (
 	// Quasis carry always-present tokens; each substitution carries its own
 	// exclusive branch tokens.
 	if (isStaticTernaryTemplate(node)) {
-		extractTernaryTemplateTokens(node, context);
+		pushQuasiTokens(node, context);
+
+		for (const expression of node.expressions) {
+			extractTokens(expression, context, true);
+		}
 
 		return true;
 	}
@@ -528,15 +508,6 @@ export const extractCnTokens = (
 	sourceCode: SourceCode
 ) => {
 	extractTokens(node, createBaseContext(entries, sourceCode), true);
-};
-
-/** The tokens of one class key of a cn()-style record, in the `base` slot. */
-export const extractCnRecordClassTokens = (
-	prop: Property,
-	entries: Entry[],
-	sourceCode: SourceCode
-) => {
-	extractRecordClassTokens(prop, createBaseContext(entries, sourceCode));
 };
 
 // The tokens of a cn()-style argument list, all in the `base` slot.

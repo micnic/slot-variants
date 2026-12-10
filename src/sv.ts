@@ -367,40 +367,43 @@ const getUnsetDefaults = <T extends object>(
 };
 
 /**
- * Folds the base args into the config's `base`, ahead of its own classes.
+ * Folds the base args into the config's `base`, or the given one, ahead of its
+ * classes.
  */
-const foldBaseArgs = (baseArgs: ClassValue[], config: RawConfig): RawConfig => {
+const foldBaseArgs = (
+	baseArgs: ClassValue[],
+	config: RawConfig,
+	base = config.base
+): RawConfig => {
 	if (baseArgs.length === 0) {
 		return config;
 	}
 
-	return { ...config, base: cn(...baseArgs, config.base) };
+	return { ...config, base: cn(...baseArgs, base) };
 };
 
 /**
- * Gives a config with base args the factory `base` when no layer sets one, so
- * the args folded into its `base` join the factory one instead of replacing
- * it. A parent's base slot leaves it out: the own `base` then moves after
- * that slot, and the factory one still fills in `base` below the parents.
+ * Gives the base args the factory `base` to fold into when no layer sets one,
+ * so they join it instead of replacing it. A parent's base slot leaves it out:
+ * the own `base` then moves after that slot, and the factory one still fills
+ * in `base` below the parents.
  */
-const withFactoryBase = (
+const getFoldedBase = (
 	defaults: RawConfig | undefined,
-	baseArgs: ClassValue[],
 	config: RawConfig,
 	parentLayers: readonly RawConfig[]
-): RawConfig => {
+): RawConfig['base'] => {
 	if (
-		baseArgs.length === 0 ||
 		config.base !== undefined ||
 		parentLayers.some(
 			(layer) =>
 				layer.base !== undefined || layer.slots?.base !== undefined
 		)
 	) {
-		return config;
+		return config.base;
 	}
 
-	return { ...config, base: defaults?.base };
+	return defaults?.base;
 };
 
 /**
@@ -440,7 +443,8 @@ const resolveCall = (
 	const parentLayers = getParentLayers(extend);
 	const own = foldBaseArgs(
 		baseArgs,
-		withFactoryBase(defaults, baseArgs, config, parentLayers)
+		config,
+		getFoldedBase(defaults, config, parentLayers)
 	);
 
 	// These two are joined with the inherited ones rather than replacing
@@ -461,19 +465,6 @@ const resolveCall = (
 			toLayer(ownWithDefaults, merged)
 		]
 	};
-};
-
-const buildVariantFn = (
-	defaults: RawConfig | undefined,
-	baseArgs: ClassValue[],
-	config: RawConfig
-) => {
-	const call = resolveCall(defaults, baseArgs, config);
-	const variantFn = createVariantFn(compileConfig(call.config));
-
-	recordLayers(variantFn, call.layers);
-
-	return variantFn;
 };
 
 /**
@@ -541,7 +532,12 @@ export const createSV = <
 			return cn(...args);
 		}
 
-		return buildVariantFn(defaults, args.slice(0, -1), last);
+		const call = resolveCall(defaults, args.slice(0, -1), last);
+		const variantFn = createVariantFn(compileConfig(call.config));
+
+		recordLayers(variantFn, call.layers);
+
+		return variantFn;
 	}
 
 	return customSV;

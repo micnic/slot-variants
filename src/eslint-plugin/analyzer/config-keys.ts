@@ -1,28 +1,6 @@
 import type { Property } from 'estree';
 import { getExportName } from './module-syntax.ts';
 
-/**
- * Every recognized sv()/createSV() config key, in the project's canonical
- * declaration order (the order documented in the README's config table),
- * which the `sv-config-style` rule enforces.
- */
-export const CONFIG_KEY_ORDER: readonly string[] = [
-	'extend',
-	'base',
-	'slots',
-	'groups',
-	'multiSlots',
-	'variants',
-	'presets',
-	'compoundSlots',
-	'compoundVariants',
-	'defaultVariants',
-	'requiredVariants',
-	'cacheSize',
-	'introspection',
-	'postProcess'
-];
-
 // GitHub anchors a `slot-variants/<rule>` README heading as
 // `slot-variants<rule>`, dropping the backticks and the slash.
 export const docsUrl = (rule: string): string =>

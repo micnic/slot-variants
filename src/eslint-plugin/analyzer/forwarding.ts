@@ -728,19 +728,6 @@ export const createForwardingScan = (
 		});
 	};
 
-	// Makes the variable of `declared` named `name` refer to `object`.
-	const bindPropsObject = (
-		declared: ReadonlyArray<Scope.Variable>,
-		name: string,
-		object: PropsObject
-	) => {
-		for (const variable of declared) {
-			if (variable.name === name) {
-				propsObjects.set(variable, object);
-			}
-		}
-	};
-
 	// A pattern's own default for a prop wins over the props object's. The
 	// rest of the props (`...rest`) is a props object of its own.
 	const registerBindings = (
@@ -773,7 +760,11 @@ export const createForwardingScan = (
 		if (target.type === 'ObjectPattern') {
 			registerBindings(declared, target, object);
 		} else if (target.type === 'Identifier') {
-			bindPropsObject(declared, target.name, object);
+			for (const variable of declared) {
+				if (variable.name === target.name) {
+					propsObjects.set(variable, object);
+				}
+			}
 		}
 	};
 
@@ -924,19 +915,24 @@ export const createForwardingScan = (
 		return withTypedBooleans(readRuntimeDefaults(declaration), call);
 	};
 
-	// A view of a props object a call is handed as its argument `index`: the
-	// objects before it merge `defaults` below it, the ones after force each
-	// defined prop of theirs over it, and Solid's `omit()` leaves out the
-	// props its other arguments name.
+	// A view of the props object a call is handed: the objects before it merge
+	// their props below it as defaults, the ones after force each defined prop
+	// of theirs over it, and Solid's `omit()` leaves out the props its other
+	// arguments name.
 	const getPropsView = (
-		source: PropsObject,
-		defaults: ReadonlyMap<string, Node>,
-		{ callee, arguments: args }: CallExpression,
-		index: number
+		{ source, index }: PropsArgument,
+		{ callee, arguments: args }: CallExpression
 	): PropsObject => {
 		const isOmit = callee.type === 'Identifier' && callee.name === 'omit';
+		const defaults = new Map<string, Node>();
 		const omitted = new Set(source.omitted);
 		const forced = new Map(source.forced);
+
+		for (const arg of args.slice(0, index)) {
+			for (const [key, value] of readObjectArgument(arg)) {
+				defaults.set(key, value);
+			}
+		}
 
 		for (const arg of args.slice(index + 1)) {
 			for (const [key, value] of readObjectArgument(arg)) {
@@ -1011,15 +1007,7 @@ export const createForwardingScan = (
 			return null;
 		}
 
-		const defaults = new Map<string, Node>();
-
-		for (const arg of init.arguments.slice(0, found.index)) {
-			for (const [key, value] of readObjectArgument(arg)) {
-				defaults.set(key, value);
-			}
-		}
-
-		return getPropsView(found.source, defaults, init, found.index);
+		return getPropsView(found, init);
 	};
 
 	// The props object a declarator's initializer holds: a props call's
@@ -1994,15 +1982,17 @@ export const createForwardingScan = (
 	};
 
 	// Each class an object spread into an element's attributes passes, as a
-	// class attribute would, unless an attribute after it replaces it.
+	// class attribute would, unless an attribute after it replaces it. Its
+	// site is looked up in `scope`.
 	const visitClassSpread = (
 		argument: Node,
 		replaced: ReadonlySet<string>,
-		site: (prop: string) => ComponentSite | null
+		site: SiteMaker,
+		scope: Scope.Scope
 	) => {
 		for (const [prop, value] of readAttributeSpreadClasses(argument)) {
 			if (!replaced.has(prop)) {
-				deferParts(site(prop), (parts) => {
+				deferParts(site(prop, scope), (parts) => {
 					collectParts(value, ctx, parts);
 				});
 			}
@@ -2171,8 +2161,11 @@ export const createForwardingScan = (
 
 				const { argument } = attribute;
 
-				visitClassSpread(argument, replaced, (prop) =>
-					site(prop, sourceCode.getScope(argument))
+				visitClassSpread(
+					argument,
+					replaced,
+					site,
+					sourceCode.getScope(argument)
 				);
 			}
 		},
@@ -2209,9 +2202,7 @@ export const createForwardingScan = (
 				getSvelteSetNames
 			)) {
 				if (attribute.type === 'SvelteSpreadAttribute') {
-					visitClassSpread(attribute.argument, replaced, (prop) =>
-						site(prop, scope)
-					);
+					visitClassSpread(attribute.argument, replaced, site, scope);
 				} else if (
 					attribute.type === 'SvelteAttribute' &&
 					CLASS_ATTRIBUTES.has(attribute.key.name) &&

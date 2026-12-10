@@ -8,11 +8,7 @@ import type {
 	SpreadElement
 } from 'estree';
 import { type CallMatch, isLastArgument } from '../analyzer/call-matching.ts';
-import {
-	CONFIG_KEY_ORDER,
-	docsUrl,
-	getKeyName
-} from '../analyzer/config-keys.ts';
+import { docsUrl, getKeyName } from '../analyzer/config-keys.ts';
 import {
 	isSharedConfig,
 	isWithinNode,
@@ -51,6 +47,28 @@ type BaseSource =
 			value: Node;
 			container: ObjectExpression;
 	  };
+
+/**
+ * Every recognized sv()/createSV() config key, in the project's canonical
+ * declaration order (the order documented in the README's config table),
+ * which this rule enforces.
+ */
+const CONFIG_KEY_ORDER: readonly string[] = [
+	'extend',
+	'base',
+	'slots',
+	'groups',
+	'multiSlots',
+	'variants',
+	'presets',
+	'compoundSlots',
+	'compoundVariants',
+	'defaultVariants',
+	'requiredVariants',
+	'cacheSize',
+	'introspection',
+	'postProcess'
+];
 
 const ORDER_INDEX = new Map(CONFIG_KEY_ORDER.map((key, index) => [key, index]));
 

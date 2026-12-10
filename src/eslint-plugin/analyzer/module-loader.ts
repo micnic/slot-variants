@@ -215,23 +215,6 @@ const loadLinterFrom = (base: string): LinterConstructor | null => {
 	}
 };
 
-const findLinterConstructor = (
-	directory: string,
-	cwd: string
-): LinterConstructor | null => {
-	let loaded: LinterConstructor | null = null;
-
-	for (const base of [directory, cwd, process.cwd()]) {
-		loaded = loadLinterFrom(base);
-
-		if (loaded !== null) {
-			break;
-		}
-	}
-
-	return loaded;
-};
-
 /**
  * ESLint's own `Linter`, reached from the module's directory, then the working
  * directory, then the process's. Walking up from the module first is what makes
@@ -245,9 +228,17 @@ const getLinterConstructor = (
 ): LinterConstructor | null => {
 	const directory = dirname(fromFile);
 
-	return getOrCreate(linterConstructors, `${directory}\0${cwd}`, () =>
-		findLinterConstructor(directory, cwd)
-	);
+	return getOrCreate(linterConstructors, `${directory}\0${cwd}`, () => {
+		for (const base of [directory, cwd]) {
+			const loaded = loadLinterFrom(base);
+
+			if (loaded !== null) {
+				return loaded;
+			}
+		}
+
+		return loadLinterFrom(process.cwd());
+	});
 };
 
 const isSettingsRecord = (value: unknown): value is SettingsRecord =>
@@ -407,10 +398,7 @@ const toExportStep = (
 // module itself is what a default import receives, after any it declares.
 const analyzeScan = (scan: ModuleScan): ModuleAnalysis => {
 	const { sourceCode } = scan.ctx;
-	const { named, starSources } = collectExportTable(
-		sourceCode.ast,
-		sourceCode
-	);
+	const { named, starSources } = collectExportTable(sourceCode);
 	const exports = new Map<string, ExportStep[]>();
 	const self = toStylesStep(sourceCode.ast, scan.forwarded);
 

@@ -273,6 +273,9 @@ const UNSET_MATCHER: ReadonlySet<string> = new Set(['undefined']);
 
 const stylesCache = new WeakMap<Node, InternalStyles>();
 
+// The `extend` calls being read, on the path to the one read now.
+const visitingCalls = new Set<Node>();
+
 // The classes of a call extending other components or taking the `base` of the
 // `createSV()` factory it goes through, its inherited ones included, kept
 // apart from the call's own: other rules read those without them.
@@ -1135,31 +1138,33 @@ const withFactoryBase = (
 	return { parents: [factoryBase, ...parents], complete };
 };
 
-// The classes of a call extending other components, read with the slots its
-// parents give it. `visiting` holds the calls on the path to it.
+// The classes of a call extending another component, read with the slots,
+// groups and presets its parent gives it.
 const getExtendedStyles = (
 	call: CallExpression,
 	config: ObjectExpression,
 	extend: Node,
 	args: ReadonlyArray<Expression | SpreadElement>,
-	ctx: StyledContext,
-	visiting: Set<Node>
+	ctx: StyledContext
 ): CallStyles =>
 	getOrCreate(callStylesCache, call, () => {
-		visiting.add(call);
+		visitingCalls.add(call);
 
-		const parentStyles = resolveParentStyles(extend, ctx, visiting);
-		visiting.delete(call);
+		const parent = resolveVariantFnStyles(extend, ctx);
+		visitingCalls.delete(call);
 
-		const { parents, complete } = parentStyles;
-		const inherited: Inherited = {
-			slots: new Set(parents.flatMap((styles) => [...styles.slotNames])),
-			groups: joinLists(parents.map((styles) => styles.groupSlots)),
-			presets: mergePresets(
-				parents.map((styles) => styles.presets),
-				complete
-			)
-		};
+		let inherited = NO_INHERITED;
+		let parentStyles: ParentStyles = { parents: [], complete: false };
+
+		// One that can't be read, like an import, gives nothing
+		if (parent !== null) {
+			inherited = {
+				slots: parent.slotNames,
+				groups: parent.groupSlots,
+				presets: parent.presets
+			};
+			parentStyles = { parents: [parent], complete: true };
+		}
 
 		return withInherited(
 			withFactoryBase(call, config, parentStyles, ctx),
@@ -1181,14 +1186,13 @@ export const getCallStyles = (
 	call: CallExpression,
 	config: ObjectExpression,
 	args: ReadonlyArray<Expression | SpreadElement>,
-	ctx: StyledContext,
-	visiting: Set<Node> = new Set()
+	ctx: StyledContext
 ): CallStyles => {
 	const properties = getConfigProperties(config, ctx.sourceCode);
 	const extend = properties.get('extend');
 
 	if (extend !== undefined && isDefinedValue(extend, ctx.sourceCode)) {
-		return getExtendedStyles(call, config, extend, args, ctx, visiting);
+		return getExtendedStyles(call, config, extend, args, ctx);
 	}
 
 	// The call's own classes, memoized on the call node so a config referenced
@@ -1208,33 +1212,16 @@ export const getCallStyles = (
 	);
 };
 
-// The parent an `extend` value names. One that isn't an `sv()` result read
-// through `const` bindings, like an import, can't be read. `visiting` holds
-// the calls on the path, so a cycle reads as none.
-const resolveParentStyles = (
-	extend: Node,
-	ctx: StyledContext,
-	visiting: Set<Node>
-): ParentStyles => {
-	const styles = resolveVariantFnStyles(extend, ctx, visiting);
-
-	if (styles === null) {
-		return { parents: [], complete: false };
-	}
-
-	return { parents: [styles], complete: true };
-};
-
 // The `sv(config)` call a compiled variant function came from, reached through
 // the `const` binding the call site names, with the parent it extends.
 const resolveVariantFnStyles = (
 	callee: Node,
-	ctx: StyledContext,
-	visiting: Set<Node> = new Set()
+	ctx: StyledContext
 ): InternalStyles | null => {
 	const resolved = ctx.resolve(callee);
 
-	if (resolved.type !== 'CallExpression' || visiting.has(resolved)) {
+	// A call on the path to it reads as none, so a cycle ends
+	if (resolved.type !== 'CallExpression' || visitingCalls.has(resolved)) {
 		return null;
 	}
 
@@ -1247,8 +1234,7 @@ const resolveVariantFnStyles = (
 		return null;
 	}
 
-	return getCallStyles(resolved, match.config, match.args, ctx, visiting)
-		.styles;
+	return getCallStyles(resolved, match.config, match.args, ctx).styles;
 };
 
 /**

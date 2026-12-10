@@ -98,6 +98,7 @@ type SharedTokensTarget =
 // rewrite at all: only those inside the config object, never a `const`
 // container declared beside it that other configs may share.
 type SharedTokensScope = {
+	sourceCode: SourceCode;
 	slotNames: ReadonlySet<string>;
 	getTarget: (slot: string) => SharedTokensTarget | null;
 	canEdit: (node: Node) => boolean;
@@ -113,8 +114,11 @@ type SharedTokensScope = {
 	extended: boolean;
 };
 
-// What a single-key compound fix needs from the config's scope.
-type CompoundScope = Pick<SharedTokensScope, 'canEdit' | 'suggestOnly'>;
+// What a single-key compound check needs from the config's scope.
+type CompoundScope = Pick<SharedTokensScope, 'canEdit' | 'suggestOnly'> & {
+	context: Rule.RuleContext;
+	variantsMap: ReadonlyMap<string, Node>;
+};
 
 type SharedTokensFixPlan = {
 	target: LiteralRewrite | BaseInsertion;
@@ -186,11 +190,11 @@ const intersectSharedTokensBySlot = (
 // keeping the literal's own tokens first. Null when the literal isn't static
 // or the result can't be re-emitted safely.
 const planAppendRewrite = (
-	context: Rule.RuleContext,
+	sourceCode: SourceCode,
 	node: Node,
 	tokens: Iterable<string>
 ): LiteralRewrite | null => {
-	const existingTokens = getRawLiteralTokens(context.sourceCode, node);
+	const existingTokens = getRawLiteralTokens(sourceCode, node);
 
 	if (existingTokens === null) {
 		return null;
@@ -200,7 +204,7 @@ const planAppendRewrite = (
 		(token) => !existingTokens.includes(token)
 	);
 
-	return planLiteralRewrite(context.sourceCode, node, [
+	return planLiteralRewrite(sourceCode, node, [
 		...existingTokens,
 		...missingTokens
 	]);
@@ -240,7 +244,7 @@ const getRawSlotValueNode = (
 // whitespace leading to that property, after `{` and any comment there, is
 // repeated after the comma.
 const planBaseCreation = (
-	context: Rule.RuleContext,
+	sourceCode: SourceCode,
 	config: ObjectExpression,
 	sharedTokens: ReadonlySet<string>,
 	quote: string
@@ -256,7 +260,6 @@ const planBaseCreation = (
 	// or that value's rewrite has already bailed, so the text needs no escape.
 	const nextText = [...sharedTokens].join(' ');
 
-	const { sourceCode } = context;
 	const leadingText = sourceCode
 		.getText()
 		.slice(
@@ -277,11 +280,10 @@ const planBaseCreation = (
 // tokens. Null when any one of them can't be rewritten safely, so the fix is
 // abandoned whole rather than applied to some values and not others.
 const planValueRewrites = (
-	context: Rule.RuleContext,
 	slot: string,
 	sharedTokens: ReadonlySet<string>,
 	valueEntries: ReadonlyMap<string, Node>,
-	slotNames: ReadonlySet<string>
+	{ sourceCode, slotNames }: SharedTokensScope
 ): LiteralRewrite[] | null => {
 	const values: LiteralRewrite[] = [];
 
@@ -292,7 +294,7 @@ const planValueRewrites = (
 			return null;
 		}
 
-		const slotTokens = getRawLiteralTokens(context.sourceCode, slotNode);
+		const slotTokens = getRawLiteralTokens(sourceCode, slotNode);
 
 		if (slotTokens === null) {
 			return null;
@@ -312,7 +314,7 @@ const planValueRewrites = (
 		}
 
 		const valuePlan = planLiteralRewrite(
-			context.sourceCode,
+			sourceCode,
 			slotNode,
 			remainingTokens
 		);
@@ -332,7 +334,7 @@ const planValueRewrites = (
 // variant values use, which a created property borrows for want of one of its
 // own.
 const planTargetRewrite = (
-	context: Rule.RuleContext,
+	sourceCode: SourceCode,
 	target: SharedTokensTarget,
 	sharedTokens: ReadonlySet<string>,
 	quote: string
@@ -347,14 +349,14 @@ const planTargetRewrite = (
 
 	if ('createBaseIn' in target) {
 		return planBaseCreation(
-			context,
+			sourceCode,
 			target.createBaseIn,
 			sharedTokens,
 			quote
 		);
 	}
 
-	return planAppendRewrite(context, target.node, sharedTokens);
+	return planAppendRewrite(sourceCode, target.node, sharedTokens);
 };
 
 const applySharedTokensFixPlan = (
@@ -443,7 +445,6 @@ const getSharedTokensRemedy = (
 // every variant value's contribution to this slot to be a plain,
 // directly-authored string or template literal.
 const planSlotFix = (
-	context: Rule.RuleContext,
 	slot: string,
 	sharedTokens: ReadonlySet<string>,
 	valueEntries: ReadonlyMap<string, Node>,
@@ -455,13 +456,7 @@ const planSlotFix = (
 		return null;
 	}
 
-	const values = planValueRewrites(
-		context,
-		slot,
-		sharedTokens,
-		valueEntries,
-		scope.slotNames
-	);
+	const values = planValueRewrites(slot, sharedTokens, valueEntries, scope);
 
 	if (
 		values === null ||
@@ -478,7 +473,7 @@ const planSlotFix = (
 	}
 
 	const targetPlan = planTargetRewrite(
-		context,
+		scope.sourceCode,
 		target,
 		sharedTokens,
 		firstValue.quote
@@ -599,7 +594,6 @@ const analyzeVariantSharedTokens = (
 
 	for (const [slot, tokens] of sharedTokens) {
 		const plan = planSlotFix(
-			context,
 			slot,
 			new Set(tokens.keys()),
 			valueEntries,
@@ -684,12 +678,11 @@ const getSingleCompoundMatcher = (
 // a dynamic class, an unreadable matcher value, a missing or non-literal target
 // value, aborts the whole plan, leaving the finding reported without a fix.
 const planSingleKeyCompoundFix = (
-	context: Rule.RuleContext,
 	element: Node,
 	matcher: SingleMatcher,
 	variantValue: Node,
 	getRemoval: GetEntryRemoval,
-	canEdit: (node: Node) => boolean
+	{ context: { sourceCode }, canEdit }: CompoundScope
 ): Rule.ReportFixer | undefined => {
 	if (!canEdit(element)) {
 		return undefined;
@@ -697,16 +690,13 @@ const planSingleKeyCompoundFix = (
 
 	// Raw tokens, like the other shared-tokens fixers: the rewrite diffs and
 	// re-emits source text, never cooked values.
-	const clsTokens = getRawLiteralTokens(context.sourceCode, matcher.cls);
+	const clsTokens = getRawLiteralTokens(sourceCode, matcher.cls);
 
 	if (clsTokens === null || clsTokens.length === 0) {
 		return undefined;
 	}
 
-	const matcherValues = getStaticMatcherValues(
-		matcher.value,
-		context.sourceCode
-	);
+	const matcherValues = getStaticMatcherValues(matcher.value, sourceCode);
 
 	if (!matcherValues) {
 		return undefined;
@@ -729,7 +719,7 @@ const planSingleKeyCompoundFix = (
 
 		// The compound's class tokens merge into each target literal; one that
 		// can't be rewritten abandons the whole fix.
-		const rewrite = planAppendRewrite(context, targetNode, clsTokens);
+		const rewrite = planAppendRewrite(sourceCode, targetNode, clsTokens);
 
 		if (!rewrite) {
 			return undefined;
@@ -770,13 +760,12 @@ const getSingleKeyCompoundRemedy = (
 };
 
 const checkCompoundEntryForSingleKey = (
-	context: Rule.RuleContext,
 	element: Node,
 	kind: CompoundKind,
-	variantsMap: ReadonlyMap<string, Node>,
 	getRemoval: GetEntryRemoval,
 	scope: CompoundScope
 ) => {
+	const { context, variantsMap } = scope;
 	const matcher = getSingleCompoundMatcher(element, context.sourceCode);
 
 	if (!matcher) {
@@ -799,12 +788,11 @@ const checkCompoundEntryForSingleKey = (
 
 	if (kind === 'compoundVariants') {
 		fix = planSingleKeyCompoundFix(
-			context,
 			element,
 			matcher,
 			variantValue,
 			getRemoval,
-			scope.canEdit
+			scope
 		);
 	}
 
@@ -849,13 +837,12 @@ const getEntryRemoval = (
 };
 
 const checkCompoundsForSingleKey = (
-	context: Rule.RuleContext,
 	configNode: ObjectExpression,
 	config: ReadonlyMap<string, Node>,
 	kind: CompoundKind,
-	variantsMap: ReadonlyMap<string, Node>,
 	scope: CompoundScope
 ) => {
+	const { context } = scope;
 	const compounds = resolveArray(config.get(kind), context.sourceCode);
 
 	if (compounds === null) {
@@ -868,10 +855,8 @@ const checkCompoundsForSingleKey = (
 		// The entry is removed as written in the list, with any `as`/
 		// `satisfies` wrapper, while its resolved object is what's analyzed.
 		checkCompoundEntryForSingleKey(
-			context,
 			element,
 			kind,
-			variantsMap,
 			() => getEntryRemoval(context, configNode, compounds, item),
 			scope
 		);
@@ -916,17 +901,15 @@ export const analyzeSharedTokens = (
 		extended ||
 		isDefinedValue(config.get('postProcess'), sourceCode);
 
-	const compoundScope: CompoundScope = { canEdit, suggestOnly };
+	const compoundScope: CompoundScope = {
+		context,
+		variantsMap,
+		canEdit,
+		suggestOnly
+	};
 
 	for (const kind of COMPOUND_KINDS) {
-		checkCompoundsForSingleKey(
-			context,
-			configNode,
-			config,
-			kind,
-			variantsMap,
-			compoundScope
-		);
+		checkCompoundsForSingleKey(configNode, config, kind, compoundScope);
 	}
 
 	if (variantsMap.size === 0) {
@@ -1007,7 +990,8 @@ export const analyzeSharedTokens = (
 		sourceCode,
 		inheritsRequiresAll
 	);
-	const scope = {
+	const scope: SharedTokensScope = {
+		sourceCode,
 		slotNames,
 		getTarget,
 		canEdit,

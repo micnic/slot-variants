@@ -24,11 +24,11 @@ import {
 	getConfigProperties,
 	getConfigRecord,
 	getProperties,
-	getSlotTargetOverlaps,
-	type GroupSlots
+	getSlotTargetOverlaps
 } from './properties.ts';
 import {
 	getCallStyles,
+	type InternalStyles,
 	readOverride,
 	getSlotTokenMaps,
 	resolveInvocation,
@@ -61,6 +61,9 @@ type OverlapComponent = Map<string, ConflictGroup>;
 type PickReported = (entries: ReadonlyArray<Entry>) => ReadonlyArray<Entry>;
 
 type EntryPredicate = (a: Entry, b: Entry) => boolean;
+
+// The slot and group names a slot object's keys are checked against.
+type SlotTargets = Pick<InternalStyles, 'slotNames' | 'groupSlots'>;
 
 // The message ids repeated and conflicting tokens are reported with.
 type TokenMessages = { duplicate: string; conflict: string };
@@ -237,30 +240,6 @@ const collectCollisions = (groups: Map<string, ConflictGroup>): Entry[][] => {
 	return result;
 };
 
-const reportConflicts = (
-	context: Rule.RuleContext,
-	tokenMap: TokenEntries,
-	messageId: string,
-	data: Record<string, string>,
-	options: ConflictOptions,
-	pickReported: PickReported
-) => {
-	const groups = groupEntriesByConflictKey(tokenMap, options);
-
-	// Only the entries rendering with another token are reported, and named:
-	// one exclusive with all of them never conflicts.
-	for (const colliding of collectCollisions(groups)) {
-		const tokens = [...new Set(colliding.map(({ token }) => token))]
-			.sort()
-			.join(', ');
-
-		reportEntryList(context, pickReported(colliding), messageId, {
-			tokens,
-			...data
-		});
-	}
-};
-
 // The token entries of several slot buckets, as one.
 const mergeTokenMaps = (
 	tokenMaps: ReadonlyArray<ReadonlyMap<string, Entry[]>>
@@ -281,9 +260,9 @@ const mergeTokenMaps = (
 const reportSlotObjectOverlaps = (
 	context: Rule.RuleContext,
 	raw: Node,
-	slotNames: ReadonlySet<string>,
-	groupSlots: GroupSlots
+	styles: SlotTargets
 ) => {
+	const { slotNames, groupSlots } = styles;
 	const slotKeyed = collectSlotKeyedProperties(
 		resolveStaticValue(raw, context.sourceCode),
 		slotNames
@@ -311,8 +290,7 @@ const reportSlotObjectOverlaps = (
 const reportConfigOverlaps = (
 	context: Rule.RuleContext,
 	config: ReadonlyMap<string, Node>,
-	slotNames: ReadonlySet<string>,
-	groupSlots: GroupSlots
+	styles: SlotTargets
 ) => {
 	const { sourceCode } = context;
 	const variants = getConfigRecord(config, 'variants', sourceCode);
@@ -321,12 +299,12 @@ const reportConfigOverlaps = (
 		const values = resolveStaticValue(variant, sourceCode);
 
 		for (const value of getProperties(values).values()) {
-			reportSlotObjectOverlaps(context, value, slotNames, groupSlots);
+			reportSlotObjectOverlaps(context, value, styles);
 		}
 	}
 
 	forEachCompoundClass(config.get('compoundVariants'), sourceCode, (cls) => {
-		reportSlotObjectOverlaps(context, cls, slotNames, groupSlots);
+		reportSlotObjectOverlaps(context, cls, styles);
 	});
 };
 
@@ -354,9 +332,7 @@ export const reportClassPropOverlaps = (
 		return;
 	}
 
-	const { slotNames, groupSlots } = invocation.styles;
-
-	reportSlotObjectOverlaps(context, value, slotNames, groupSlots);
+	reportSlotObjectOverlaps(context, value, invocation.styles);
 };
 
 // Reports each repeated entry of a group's slot list, as the slot then gets the
@@ -411,28 +387,11 @@ const reportDuplicateGroupSlots = (
 	}
 };
 
-// Only the entries of a token that render with another of its entries are
-// reported: one disagreeing with all of them on a shared matcher key can't
-// co-occur with any. Safe for cn() too: non-variant entries are never
-// exclusive, so base-only token lists are always reported.
-const reportDuplicateTokens = (
-	context: Rule.RuleContext,
-	tokenMap: TokenEntries,
-	messageId: string,
-	data: Record<string, string>,
-	pickReported: PickReported
-) => {
-	for (const [token, list] of tokenMap) {
-		reportEntryList(
-			context,
-			pickReported(pickColliding(list, canCoRender)),
-			messageId,
-			{ token, ...data }
-		);
-	}
-};
-
-// Reports the repeated and the conflicting tokens of one token map.
+// Reports the repeated and the conflicting tokens of one token map. Only the
+// entries of a token that render with another of its entries are reported:
+// one disagreeing with all of them on a shared matcher key can't co-occur with
+// any. Safe for cn() too: non-variant entries are never exclusive, so
+// base-only token lists are always reported.
 const reportTokenCollisions = (
 	context: Rule.RuleContext,
 	tokenMap: TokenEntries,
@@ -441,21 +400,29 @@ const reportTokenCollisions = (
 	options: ConflictOptions,
 	pickReported: PickReported
 ) => {
-	reportDuplicateTokens(
-		context,
-		tokenMap,
-		messages.duplicate,
-		data,
-		pickReported
-	);
-	reportConflicts(
-		context,
-		tokenMap,
-		messages.conflict,
-		data,
-		options,
-		pickReported
-	);
+	for (const [token, list] of tokenMap) {
+		reportEntryList(
+			context,
+			pickReported(pickColliding(list, canCoRender)),
+			messages.duplicate,
+			{ token, ...data }
+		);
+	}
+
+	const groups = groupEntriesByConflictKey(tokenMap, options);
+
+	// Only the entries rendering with another token are reported, and named:
+	// one exclusive with all of them never conflicts.
+	for (const colliding of collectCollisions(groups)) {
+		const tokens = [...new Set(colliding.map(({ token }) => token))]
+			.sort()
+			.join(', ');
+
+		reportEntryList(context, pickReported(colliding), messages.conflict, {
+			tokens,
+			...data
+		});
+	}
 };
 
 /**
@@ -479,7 +446,7 @@ export const analyzeConfigForRule = (
 		baseArgs,
 		ctx
 	);
-	const { bySlot, slotNames, groupSlots } = styles;
+	const { bySlot, groupSlots } = styles;
 	const report = (
 		tokenMap: TokenEntries,
 		slot: string,
@@ -536,7 +503,7 @@ export const analyzeConfigForRule = (
 		);
 	}
 
-	reportConfigOverlaps(context, config, slotNames, groupSlots);
+	reportConfigOverlaps(context, config, styles);
 	reportDuplicateGroupSlots(context, configNode, config);
 };
 

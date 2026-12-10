@@ -1852,21 +1852,6 @@ const getOverlapNode = (segment: string, category: string): string | null => {
 	return CATEGORY_OVERLAP_NODES.get(segment)?.get(category) ?? null;
 };
 
-// The `prefix` option in the form `getConflictKey` wants it. Tailwind v3 writes
-// it with the trailing `-` it prepends to every class (`prefix: 'tw-'`), but a
-// config that leaves the dash out means the same thing, so it's added back.
-export const normalizePrefix = (option: string | undefined): string => {
-	if (option === undefined) {
-		return '';
-	}
-
-	if (option.endsWith('-')) {
-		return option;
-	}
-
-	return `${option}-`;
-};
-
 // The index of the quote closing the string `text` opens at `start`, past any
 // escaped character, or the text's end when the string is left open.
 const skipQuoted = (text: string, start: number): number => {

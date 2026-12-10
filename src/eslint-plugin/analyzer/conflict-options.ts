@@ -3,8 +3,7 @@ import { getOrCreate } from '../map-utils.ts';
 import {
 	buildExclusiveGroupMap,
 	type ConflictOptions,
-	type ExclusiveGroupsOption,
-	normalizePrefix
+	type ExclusiveGroupsOption
 } from '../tailwind-categories.ts';
 
 type JSONSchema = Exclude<
@@ -42,6 +41,21 @@ const noOption: ConflictRuleOption = {};
 // ESLint hands every file linted with one config the same options object, so
 // the options read from it, and the conflict keys they cache, are reused.
 const readOptions = new WeakMap<ConflictRuleOption, ConflictOptions>();
+
+// The `prefix` option in the form `getConflictKey` wants it. Tailwind v3 writes
+// it with the trailing `-` it prepends to every class (`prefix: 'tw-'`), but a
+// config that leaves the dash out means the same thing, so it's added back.
+const normalizePrefix = (option: string | undefined): string => {
+	if (option === undefined) {
+		return '';
+	}
+
+	if (option.endsWith('-')) {
+		return option;
+	}
+
+	return `${option}-`;
+};
 
 // The rule's name is only for the error a bad option throws: nothing is cached
 // then, so a shared options object always reports the rule reading it.
