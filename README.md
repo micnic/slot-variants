@@ -1010,6 +1010,18 @@ type ButtonProps = VariantProps<typeof button>;
 // { size?: 'sm' | 'lg' | null | undefined; intent: 'primary' | 'danger' }
 ```
 
+A config written outside the `sv()` call needs `as const`, so its names stay literal types instead of widening to `string`:
+
+```typescript
+const buttonConfig = {
+  variants: { size: { sm: 'text-sm', lg: 'text-lg' } },
+  compoundVariants: [{ size: 'lg', class: 'uppercase' }],
+  requiredVariants: ['size']
+} as const;
+
+const button = sv('btn', buttonConfig);
+```
+
 `VariantProps` accepts an optional second type parameter to exclude specific variants — useful when some variants are controlled internally by a component and shouldn't be exposed to consumers:
 
 ```typescript

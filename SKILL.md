@@ -134,6 +134,8 @@ type ButtonProps = VariantProps<typeof button>;
 type InternalButtonProps = VariantProps<typeof button, 'internalState'>;
 ```
 
+A config declared outside the `sv()` call needs `as const`, or its variant names widen to `string` and the call fails to type-check.
+
 ### 9. Use Compound Variants for Conditional Combinations
 
 Apply classes when multiple conditions are met. A matcher value can be an array for OR matching, and multiple compound entries can match simultaneously:
