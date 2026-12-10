@@ -147,6 +147,9 @@ const ORDER_SENSITIVE_VARIANTS: ReadonlySet<string> = new Set([
 
 const COLOR_KEYWORDS = ['inherit', 'current', 'transparent', 'black', 'white'];
 
+// The `border`/`outline`/`divide` line style keywords.
+const LINE_STYLES = ['solid', 'dashed', 'dotted', 'double', 'hidden', 'none'];
+
 // The one-word named sizes; the digit-led ones (`2xl`, `2xs`) aren't words, so
 // they never read as a named color and reach the `short` bucket on their own.
 const SIZE_KEYWORDS = ['xs', 'sm', 'md', 'lg', 'xl'];
@@ -762,6 +765,9 @@ const buildOverlapNeighborsMap = (): ReadonlyMap<
 
 const NO_KEYWORDS: ReadonlyMap<string, string> = new Map();
 
+// A value family whose only keywords are the color ones.
+const COLOR_ONLY_KEYWORDS = categoryMap([['color', COLOR_KEYWORDS]]);
+
 // x/y/z axis utilities (`gap-x`, `translate-y`, …); a bare value sets all axes.
 const axisSpec: PrefixSpec = {
 	keywords: selfMap(['x', 'y', 'z']),
@@ -794,7 +800,7 @@ const translateSpec: PrefixSpec = {
 // `ring-offset-*` is both a width (`ring-offset-2`) and a color
 // (`ring-offset-red-500`), classified from the segments after `offset`.
 const offsetSpec: PrefixSpec = {
-	keywords: categoryMap([['color', COLOR_KEYWORDS]]),
+	keywords: COLOR_ONLY_KEYWORDS,
 	short: 'width',
 	long: 'color',
 	namedColors: true,
@@ -805,7 +811,7 @@ const offsetSpec: PrefixSpec = {
 // and a color (`border-t-red-500`), classified from the segments after the
 // side; an empty remainder is the bare 1px width form.
 const borderSideSpec: PrefixSpec = {
-	keywords: categoryMap([['color', COLOR_KEYWORDS]]),
+	keywords: COLOR_ONLY_KEYWORDS,
 	long: 'color',
 	namedColors: true,
 	fallback: 'width'
@@ -896,7 +902,7 @@ const colorSpec: PrefixSpec = {
 // position, which is a distinct property that composes with the color. A
 // single word (`from-brand`) is a custom color, never a position.
 const gradientStopSpec: PrefixSpec = {
-	keywords: categoryMap([['color', COLOR_KEYWORDS]]),
+	keywords: COLOR_ONLY_KEYWORDS,
 	short: 'position',
 	long: 'color',
 	namedColors: true,
@@ -969,7 +975,7 @@ const lineSpec: PrefixSpec = {
 // don't merge since a position and a color modifier compose
 // (`mask-t-from-30% mask-t-from-red-500` is valid together).
 const maskStopSpec: PrefixSpec = {
-	keywords: categoryMap([['color', COLOR_KEYWORDS]]),
+	keywords: COLOR_ONLY_KEYWORDS,
 	long: 'color',
 	namedColors: true,
 	fallback: 'pos'
@@ -1086,10 +1092,7 @@ const PREFIX_SPECS: ReadonlyMap<string, PrefixSpec> = new Map(
 		},
 		border: {
 			keywords: categoryMap([
-				[
-					'style',
-					['solid', 'dashed', 'dotted', 'double', 'hidden', 'none']
-				],
+				['style', LINE_STYLES],
 				['color', COLOR_KEYWORDS],
 				['collapse', ['collapse', 'separate']],
 				['opacity', ['opacity']]
@@ -1123,10 +1126,7 @@ const PREFIX_SPECS: ReadonlyMap<string, PrefixSpec> = new Map(
 		},
 		outline: {
 			keywords: categoryMap([
-				[
-					'style',
-					['none', 'dashed', 'dotted', 'double', 'solid', 'hidden']
-				],
+				['style', LINE_STYLES],
 				['offset', ['offset']],
 				['color', COLOR_KEYWORDS]
 			]),
@@ -1137,10 +1137,7 @@ const PREFIX_SPECS: ReadonlyMap<string, PrefixSpec> = new Map(
 		},
 		divide: {
 			keywords: categoryMap([
-				[
-					'style',
-					['solid', 'dashed', 'dotted', 'double', 'hidden', 'none']
-				],
+				['style', LINE_STYLES],
 				['color', COLOR_KEYWORDS],
 				['width-x', ['x']],
 				['width-y', ['y']],
