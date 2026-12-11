@@ -3,6 +3,7 @@ import {
 	IMPORT_CN,
 	IMPORT_CREATE_SV,
 	IMPORT_NS,
+	cnConflict,
 	conflict,
 	conflictCn,
 	dup,
@@ -1419,106 +1420,87 @@ export const NO_CONFLICTING_NS_INVALID = [
 		code: IMPORT + "sv({ base: 'bg-red-500 bg-blue-500', variants: {} });",
 		errors: 2
 	},
-	{
-		// Two text-color utilities share a first segment and dash count, so
-		// they conflict — including when one uses a custom-palette color name.
-		code: IMPORT_CN + "cn('text-red-500', 'text-blue-500');",
-		errors: repeat(conflictCn('text-blue-500, text-red-500'), 2)
-	},
-	{
-		// A custom-palette color conflicts with a built-in one (same shape).
-		code: IMPORT_CN + "cn('text-brand-500', 'text-red-500');",
-		errors: repeat(conflictCn('text-brand-500, text-red-500'), 2)
-	},
+	// Two text-color utilities share a first segment and dash count, so
+	// they conflict — including when one uses a custom-palette color name.
+	cnConflict('text-red-500', 'text-blue-500', 'text-blue-500, text-red-500'),
+	// A custom-palette color conflicts with a built-in one (same shape).
+	cnConflict(
+		'text-brand-500',
+		'text-red-500',
+		'text-brand-500, text-red-500'
+	),
 	{
 		// A single-word color keyword and a
 		// shaded color both classify as color.
 		code: IMPORT + "sv({ base: 'bg-white bg-red-500', variants: {} });",
 		errors: repeat(conflict('bg-red-500, bg-white'), 2)
 	},
-	{
-		// An arbitrary hex color conflicts with a palette color of the same
-		// property (both classify as color).
-		code: IMPORT_CN + "cn('text-[#fff]', 'text-red-500');",
-		errors: repeat(conflictCn('text-[#fff], text-red-500'), 2)
-	},
-	{
-		// A bare word, like the `large` font-size keyword, stays a size.
-		code: IMPORT_CN + "cn('text-[large]', 'text-sm');",
-		errors: repeat(conflictCn('text-[large], text-sm'), 2)
-	},
-	{
-		// An arbitrary color function is recognized too.
-		code: IMPORT_CN + "cn('bg-[rgb(0,0,0)]', 'bg-red-500');",
-		errors: repeat(conflictCn('bg-[rgb(0,0,0)], bg-red-500'), 2)
-	},
-	{
-		// A `color:` hint on the v4 CSS-variable shorthand reaches the color
-		// bucket, which its single segment alone wouldn't.
-		code: IMPORT_CN + "cn('text-(color:--brand)', 'text-red-500');",
-		errors: repeat(conflictCn('text-(color:--brand), text-red-500'), 2)
-	},
-	{
-		// An untyped shorthand is a color too, on
-		// a prefix whose widest value type is one.
-		code: IMPORT_CN + "cn('text-(--brand)', 'text-red-500');",
-		errors: repeat(conflictCn('text-(--brand), text-red-500'), 2)
-	},
-	{
-		// `bg` has no multi-segment bucket of its own, so an untyped shorthand
-		// falls to its color fallback.
-		code: IMPORT_CN + "cn('bg-(--brand)', 'bg-red-500');",
-		errors: repeat(conflictCn('bg-(--brand), bg-red-500'), 2)
-	},
-	{
-		// `decoration-(--x)` is a thickness,
-		// so it collides with an explicit one.
-		code: IMPORT_CN + "cn('decoration-(--thin)', 'decoration-2');",
-		errors: repeat(conflictCn('decoration-(--thin), decoration-2'), 2)
-	},
-	{
-		// The two box-decoration-break values do conflict with each other.
-		code: IMPORT_CN + "cn('decoration-clone', 'decoration-slice');",
-		errors: repeat(conflictCn('decoration-clone, decoration-slice'), 2)
-	},
-	{
-		// The remaining bare `list-*` keywords are still one list-style-type.
-		code: IMPORT_CN + "cn('list-disc', 'list-none');",
-		errors: repeat(conflictCn('list-disc, list-none'), 2)
-	},
-	{
-		// A `length:` hint is a width on a prefix that has one.
-		code: IMPORT_CN + "cn('border-(length:--hairline)', 'border-2');",
-		errors: repeat(conflictCn('border-(length:--hairline), border-2'), 2)
-	},
-	{
-		// A `number:` hint is a font weight.
-		code: IMPORT_CN + "cn('font-(number:--bold)', 'font-semibold');",
-		errors: repeat(conflictCn('font-(number:--bold), font-semibold'), 2)
-	},
-	{
-		// So is a bracketed bare number, hint or not.
-		code: IMPORT_CN + "cn('font-[550]', 'font-bold');",
-		errors: repeat(conflictCn('font-[550], font-bold'), 2)
-	},
-	{
-		// A prefix with no weight of its own is unaffected — a bracketed
-		// number is still the width its segment count makes it.
-		code: IMPORT_CN + "cn('border-[2]', 'border-4');",
-		errors: repeat(conflictCn('border-4, border-[2]'), 2)
-	},
-	{
-		// A hint the prefix has no property for is ignored — `gap` has
-		// no color, so the value stays the axis-less gap it looks like.
-		code: IMPORT_CN + "cn('gap-(color:--x)', 'gap-4');",
-		errors: repeat(conflictCn('gap-(color:--x), gap-4'), 2)
-	},
-	{
-		// An unrecognized hint is ignored the same way, leaving
-		// the segment-count heuristic to classify the value.
-		code: IMPORT_CN + "cn('line-clamp-(integer:--x)', 'line-clamp-3');",
-		errors: repeat(conflictCn('line-clamp-(integer:--x), line-clamp-3'), 2)
-	},
+	// An arbitrary hex color conflicts with a palette color of the same
+	// property (both classify as color).
+	cnConflict('text-[#fff]', 'text-red-500', 'text-[#fff], text-red-500'),
+	// A bare word, like the `large` font-size keyword, stays a size.
+	cnConflict('text-[large]', 'text-sm', 'text-[large], text-sm'),
+	// An arbitrary color function is recognized too.
+	cnConflict('bg-[rgb(0,0,0)]', 'bg-red-500', 'bg-[rgb(0,0,0)], bg-red-500'),
+	// A `color:` hint on the v4 CSS-variable shorthand reaches the color
+	// bucket, which its single segment alone wouldn't.
+	cnConflict(
+		'text-(color:--brand)',
+		'text-red-500',
+		'text-(color:--brand), text-red-500'
+	),
+	// An untyped shorthand is a color too, on
+	// a prefix whose widest value type is one.
+	cnConflict(
+		'text-(--brand)',
+		'text-red-500',
+		'text-(--brand), text-red-500'
+	),
+	// `bg` has no multi-segment bucket of its own, so an untyped shorthand
+	// falls to its color fallback.
+	cnConflict('bg-(--brand)', 'bg-red-500', 'bg-(--brand), bg-red-500'),
+	// `decoration-(--x)` is a thickness,
+	// so it collides with an explicit one.
+	cnConflict(
+		'decoration-(--thin)',
+		'decoration-2',
+		'decoration-(--thin), decoration-2'
+	),
+	// The two box-decoration-break values do conflict with each other.
+	cnConflict(
+		'decoration-clone',
+		'decoration-slice',
+		'decoration-clone, decoration-slice'
+	),
+	// The remaining bare `list-*` keywords are still one list-style-type.
+	cnConflict('list-disc', 'list-none', 'list-disc, list-none'),
+	// A `length:` hint is a width on a prefix that has one.
+	cnConflict(
+		'border-(length:--hairline)',
+		'border-2',
+		'border-(length:--hairline), border-2'
+	),
+	// A `number:` hint is a font weight.
+	cnConflict(
+		'font-(number:--bold)',
+		'font-semibold',
+		'font-(number:--bold), font-semibold'
+	),
+	// So is a bracketed bare number, hint or not.
+	cnConflict('font-[550]', 'font-bold', 'font-[550], font-bold'),
+	// A prefix with no weight of its own is unaffected — a bracketed
+	// number is still the width its segment count makes it.
+	cnConflict('border-[2]', 'border-4', 'border-4, border-[2]'),
+	// A hint the prefix has no property for is ignored — `gap` has
+	// no color, so the value stays the axis-less gap it looks like.
+	cnConflict('gap-(color:--x)', 'gap-4', 'gap-(color:--x), gap-4'),
+	// An unrecognized hint is ignored the same way, leaving
+	// the segment-count heuristic to classify the value.
+	cnConflict(
+		'line-clamp-(integer:--x)',
+		'line-clamp-3',
+		'line-clamp-(integer:--x), line-clamp-3'
+	),
 	{
 		// A colon that isn't a type hint (the scheme of a data URI) leaves the
 		// value untyped, so a bracketed one keeps the plain heuristic.
@@ -1529,63 +1511,42 @@ export const NO_CONFLICTING_NS_INVALID = [
 			2
 		)
 	},
-	{
-		// Two font sizes conflict, modifier or not.
-		code: IMPORT_CN + "cn('text-lg', 'text-xl');",
-		errors: repeat(conflictCn('text-lg, text-xl'), 2)
-	},
-	{
-		// A `/leading` modifier sets line-height, so it conflicts with a
-		// separate `leading-*` utility.
-		code: IMPORT_CN + "cn('text-lg/6', 'leading-8');",
-		errors: repeat(conflictCn('leading-8, text-lg/6'), 2)
-	},
-	{
-		// A one-word theme color is a color,
-		// so it conflicts with another color…
-		code: IMPORT_CN + "cn('text-primary', 'text-red-500');",
-		errors: repeat(conflictCn('text-primary, text-red-500'), 2)
-	},
-	{
-		// …and with another one-word theme color.
-		code: IMPORT_CN + "cn('border-primary', 'border-accent/50');",
-		errors: repeat(conflictCn('border-accent/50, border-primary'), 2)
-	},
-	{
-		// A digit-led named size is still a size.
-		code: IMPORT_CN + "cn('text-2xl', 'text-sm');",
-		errors: repeat(conflictCn('text-2xl, text-sm'), 2)
-	},
-	{
-		// A named shadow size is still a shadow, not a color.
-		code: IMPORT_CN + "cn('shadow-md', 'shadow-none');",
-		errors: repeat(conflictCn('shadow-md, shadow-none'), 2)
-	},
-	{
-		// A named text-shadow size is still a size, not a color.
-		code: IMPORT_CN + "cn('text-shadow-md', 'text-shadow-none');",
-		errors: repeat(conflictCn('text-shadow-md, text-shadow-none'), 2)
-	},
-	{
-		// …and it still conflicts with a plain, non-modifier font size too.
-		code: IMPORT_CN + "cn('text-lg', 'text-xl/6');",
-		errors: repeat(conflictCn('text-lg, text-xl/6'), 2)
-	},
-	{
-		// Two modifier-bearing font sizes conflict directly.
-		code: IMPORT_CN + "cn('text-lg/6', 'text-xl/8');",
-		errors: repeat(conflictCn('text-lg/6, text-xl/8'), 2)
-	},
-	{
-		// The modifier works on an arbitrary font-size value too.
-		code: IMPORT_CN + "cn('text-[13px]/6', 'leading-8');",
-		errors: repeat(conflictCn('leading-8, text-[13px]/6'), 2)
-	},
-	{
-		// Two ring offset widths conflict (same nested sub-property).
-		code: IMPORT_CN + "cn('ring-offset-2', 'ring-offset-4');",
-		errors: repeat(conflictCn('ring-offset-2, ring-offset-4'), 2)
-	},
+	// Two font sizes conflict, modifier or not.
+	cnConflict('text-lg', 'text-xl', 'text-lg, text-xl'),
+	// A `/leading` modifier sets line-height, so it conflicts with a
+	// separate `leading-*` utility.
+	cnConflict('text-lg/6', 'leading-8', 'leading-8, text-lg/6'),
+	// A one-word theme color is a color,
+	// so it conflicts with another color…
+	cnConflict('text-primary', 'text-red-500', 'text-primary, text-red-500'),
+	// …and with another one-word theme color.
+	cnConflict(
+		'border-primary',
+		'border-accent/50',
+		'border-accent/50, border-primary'
+	),
+	// A digit-led named size is still a size.
+	cnConflict('text-2xl', 'text-sm', 'text-2xl, text-sm'),
+	// A named shadow size is still a shadow, not a color.
+	cnConflict('shadow-md', 'shadow-none', 'shadow-md, shadow-none'),
+	// A named text-shadow size is still a size, not a color.
+	cnConflict(
+		'text-shadow-md',
+		'text-shadow-none',
+		'text-shadow-md, text-shadow-none'
+	),
+	// …and it still conflicts with a plain, non-modifier font size too.
+	cnConflict('text-lg', 'text-xl/6', 'text-lg, text-xl/6'),
+	// Two modifier-bearing font sizes conflict directly.
+	cnConflict('text-lg/6', 'text-xl/8', 'text-lg/6, text-xl/8'),
+	// The modifier works on an arbitrary font-size value too.
+	cnConflict('text-[13px]/6', 'leading-8', 'leading-8, text-[13px]/6'),
+	// Two ring offset widths conflict (same nested sub-property).
+	cnConflict(
+		'ring-offset-2',
+		'ring-offset-4',
+		'ring-offset-2, ring-offset-4'
+	),
 	{
 		// Two ring offset colors conflict.
 		code: IMPORT_CN + "cn('ring-offset-red-500', 'ring-offset-blue-500');",
@@ -1594,11 +1555,12 @@ export const NO_CONFLICTING_NS_INVALID = [
 			2
 		)
 	},
-	{
-		// Two text-shadow sizes conflict.
-		code: IMPORT_CN + "cn('text-shadow-sm', 'text-shadow-lg');",
-		errors: repeat(conflictCn('text-shadow-lg, text-shadow-sm'), 2)
-	},
+	// Two text-shadow sizes conflict.
+	cnConflict(
+		'text-shadow-sm',
+		'text-shadow-lg',
+		'text-shadow-lg, text-shadow-sm'
+	),
 	{
 		// Two text-shadow colors conflict.
 		code: IMPORT_CN + "cn('text-shadow-red-500', 'text-shadow-blue-500');",
@@ -1607,42 +1569,37 @@ export const NO_CONFLICTING_NS_INVALID = [
 			2
 		)
 	},
-	{
-		// Two inset-shadow sizes conflict.
-		code: IMPORT_CN + "cn('inset-shadow-sm', 'inset-shadow-lg');",
-		errors: repeat(conflictCn('inset-shadow-lg, inset-shadow-sm'), 2)
-	},
-	{
-		// Two inset-ring widths conflict.
-		code: IMPORT_CN + "cn('inset-ring-2', 'inset-ring-4');",
-		errors: repeat(conflictCn('inset-ring-2, inset-ring-4'), 2)
-	},
-	{
-		// Two mask-composite values conflict.
-		code: IMPORT_CN + "cn('mask-add', 'mask-subtract');",
-		errors: repeat(conflictCn('mask-add, mask-subtract'), 2)
-	},
-	{
-		// Two mask-mode values conflict.
-		code: IMPORT_CN + "cn('mask-alpha', 'mask-luminance');",
-		errors: repeat(conflictCn('mask-alpha, mask-luminance'), 2)
-	},
-	{
-		// Two mask-clip values conflict.
-		code: IMPORT_CN + "cn('mask-clip-border', 'mask-clip-padding');",
-		errors: repeat(conflictCn('mask-clip-border, mask-clip-padding'), 2)
-	},
-	{
-		// `mask-no-clip` turns the same property
-		// off, so it collides with a value.
-		code: IMPORT_CN + "cn('mask-no-clip', 'mask-clip-border');",
-		errors: repeat(conflictCn('mask-clip-border, mask-no-clip'), 2)
-	},
-	{
-		// Same for `mask-no-repeat` against a mask-repeat value.
-		code: IMPORT_CN + "cn('mask-no-repeat', 'mask-repeat-x');",
-		errors: repeat(conflictCn('mask-no-repeat, mask-repeat-x'), 2)
-	},
+	// Two inset-shadow sizes conflict.
+	cnConflict(
+		'inset-shadow-sm',
+		'inset-shadow-lg',
+		'inset-shadow-lg, inset-shadow-sm'
+	),
+	// Two inset-ring widths conflict.
+	cnConflict('inset-ring-2', 'inset-ring-4', 'inset-ring-2, inset-ring-4'),
+	// Two mask-composite values conflict.
+	cnConflict('mask-add', 'mask-subtract', 'mask-add, mask-subtract'),
+	// Two mask-mode values conflict.
+	cnConflict('mask-alpha', 'mask-luminance', 'mask-alpha, mask-luminance'),
+	// Two mask-clip values conflict.
+	cnConflict(
+		'mask-clip-border',
+		'mask-clip-padding',
+		'mask-clip-border, mask-clip-padding'
+	),
+	// `mask-no-clip` turns the same property
+	// off, so it collides with a value.
+	cnConflict(
+		'mask-no-clip',
+		'mask-clip-border',
+		'mask-clip-border, mask-no-clip'
+	),
+	// Same for `mask-no-repeat` against a mask-repeat value.
+	cnConflict(
+		'mask-no-repeat',
+		'mask-repeat-x',
+		'mask-no-repeat, mask-repeat-x'
+	),
 	{
 		// Two directional mask gradient-stop colors conflict.
 		code: IMPORT_CN + "cn('mask-t-from-red-500', 'mask-t-from-blue-500');",
@@ -1651,16 +1608,18 @@ export const NO_CONFLICTING_NS_INVALID = [
 			2
 		)
 	},
-	{
-		// Two directional mask gradient-stop positions conflict.
-		code: IMPORT_CN + "cn('mask-t-from-30%', 'mask-t-from-60%');",
-		errors: repeat(conflictCn('mask-t-from-30%, mask-t-from-60%'), 2)
-	},
-	{
-		// Two mask-linear angles conflict.
-		code: IMPORT_CN + "cn('mask-linear-45', 'mask-linear-90');",
-		errors: repeat(conflictCn('mask-linear-45, mask-linear-90'), 2)
-	},
+	// Two directional mask gradient-stop positions conflict.
+	cnConflict(
+		'mask-t-from-30%',
+		'mask-t-from-60%',
+		'mask-t-from-30%, mask-t-from-60%'
+	),
+	// Two mask-linear angles conflict.
+	cnConflict(
+		'mask-linear-45',
+		'mask-linear-90',
+		'mask-linear-45, mask-linear-90'
+	),
 	{
 		// Two mask-radial size values conflict, regardless of side/corner.
 		code:
@@ -1681,11 +1640,12 @@ export const NO_CONFLICTING_NS_INVALID = [
 			2
 		)
 	},
-	{
-		// Two bare scrollbar width keywords conflict.
-		code: IMPORT_CN + "cn('scrollbar-thin', 'scrollbar-none');",
-		errors: repeat(conflictCn('scrollbar-none, scrollbar-thin'), 2)
-	},
+	// Two bare scrollbar width keywords conflict.
+	cnConflict(
+		'scrollbar-thin',
+		'scrollbar-none',
+		'scrollbar-none, scrollbar-thin'
+	),
 	{
 		// Two scrollbar-gutter values conflict.
 		code:
@@ -1695,190 +1655,102 @@ export const NO_CONFLICTING_NS_INVALID = [
 			2
 		)
 	},
-	{
-		// Exclusive touch-action keywords conflict (they replace each other).
-		code: IMPORT_CN + "cn('touch-auto', 'touch-none');",
-		errors: repeat(conflictCn('touch-auto, touch-none'), 2)
-	},
-	{
-		// `touch-pan-x`/`-left`/`-right` all set the same CSS value, so they
-		// conflict directly, not just through the bare `touch-*` bridge.
-		code: IMPORT_CN + "cn('touch-pan-x', 'touch-pan-left');",
-		errors: repeat(conflictCn('touch-pan-left, touch-pan-x'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('touch-pan-y', 'touch-pan-up');",
-		errors: repeat(conflictCn('touch-pan-up, touch-pan-y'), 2)
-	},
-	{
-		// A bare touch-action toggle reaches every pan direction, not just the
-		// bare axis form.
-		code: IMPORT_CN + "cn('touch-none', 'touch-pan-left');",
-		errors: repeat(conflictCn('touch-none, touch-pan-left'), 2)
-	},
-	{
-		// `reverse` composition is opt-in: `flex-row-reverse` is a direction
-		// value, not a flag, so it still conflicts with `flex-row`.
-		code: IMPORT_CN + "cn('flex-row', 'flex-row-reverse');",
-		errors: repeat(conflictCn('flex-row, flex-row-reverse'), 2)
-	},
-	{
-		// A single-property color utility collides across value shapes (keyword
-		// vs shaded color).
-		code: IMPORT_CN + "cn('fill-current', 'fill-red-500');",
-		errors: repeat(conflictCn('fill-current, fill-red-500'), 2)
-	},
-	{
-		// A gradient color keyword collides with a shaded gradient color.
-		code: IMPORT_CN + "cn('from-transparent', 'from-red-500');",
-		errors: repeat(conflictCn('from-red-500, from-transparent'), 2)
-	},
-	{
-		// scroll-snap-type: none conflicts with an axis value.
-		code: IMPORT_CN + "cn('snap-x', 'snap-none');",
-		errors: repeat(conflictCn('snap-none, snap-x'), 2)
-	},
-	{
-		// Two background-blend-modes conflict.
-		code: IMPORT_CN + "cn('bg-blend-multiply', 'bg-blend-screen');",
-		errors: repeat(conflictCn('bg-blend-multiply, bg-blend-screen'), 2)
-	},
-	{
-		// Two grid-auto-columns values conflict.
-		code: IMPORT_CN + "cn('auto-cols-max', 'auto-cols-min');",
-		errors: repeat(conflictCn('auto-cols-max, auto-cols-min'), 2)
-	},
-	{
-		// Same-axis border-spacing values
-		// conflict; different axes (above) don't.
-		code: IMPORT_CN + "cn('border-spacing-x-2', 'border-spacing-x-4');",
-		errors: repeat(conflictCn('border-spacing-x-2, border-spacing-x-4'), 2)
-	},
-	{
-		// Two table-layout values conflict; layout vs display (above) does not.
-		code: IMPORT_CN + "cn('table-auto', 'table-fixed');",
-		errors: repeat(conflictCn('table-auto, table-fixed'), 2)
-	},
-	{
-		// Two table display values conflict regardless of segment count.
-		code: IMPORT_CN + "cn('table-cell', 'table-header-group');",
-		errors: repeat(conflictCn('table-cell, table-header-group'), 2)
-	},
-	{
-		// A single-property utility collides across
-		// value shapes (one segment vs hyphenated).
-		code: IMPORT_CN + "cn('ease-in', 'ease-in-out');",
-		errors: repeat(conflictCn('ease-in, ease-in-out'), 2)
-	},
-	{
-		// text-overflow utilities conflict by default via the
-		// classifier, with no exclusiveGroups opt-in needed.
-		code: IMPORT_CN + "cn('text-ellipsis', 'text-clip');",
-		errors: repeat(conflictCn('text-clip, text-ellipsis'), 2)
-	},
-	{
-		// Border widths conflict (same width category).
-		code: IMPORT_CN + "cn('border-2', 'border-4');",
-		errors: repeat(conflictCn('border-2, border-4'), 2)
-	},
-	{
-		// Same flex direction values conflict.
-		code: IMPORT_CN + "cn('flex-row', 'flex-col');",
-		errors: repeat(conflictCn('flex-col, flex-row'), 2)
-	},
-	{
-		// Same-side border widths conflict; different sides (above) do not.
-		code: IMPORT_CN + "cn('border-t-2', 'border-t-4');",
-		errors: repeat(conflictCn('border-t-2, border-t-4'), 2)
-	},
-	{
-		// A bare default utility conflicts with its sized sibling: `rounded` is
-		// `rounded-DEFAULT`, so it collides with `rounded-lg`.
-		code: IMPORT_CN + "cn('rounded', 'rounded-lg');",
-		errors: repeat(conflictCn('rounded, rounded-lg'), 2)
-	},
-	{
-		// Bare `border` is a border-width, so it collides with `border-2`.
-		code: IMPORT_CN + "cn('border', 'border-2');",
-		errors: repeat(conflictCn('border, border-2'), 2)
-	},
-	{
-		// Bare `ring` is a ring-width, colliding with `ring-2`.
-		code: IMPORT_CN + "cn('ring', 'ring-2');",
-		errors: repeat(conflictCn('ring, ring-2'), 2)
-	},
-	{
-		// Bare `outline` is an outline-width, colliding with `outline-2`.
-		code: IMPORT_CN + "cn('outline', 'outline-2');",
-		errors: repeat(conflictCn('outline, outline-2'), 2)
-	},
-	{
-		// Bare `shadow` is a box-shadow, colliding with `shadow-md`.
-		code: IMPORT_CN + "cn('shadow', 'shadow-md');",
-		errors: repeat(conflictCn('shadow, shadow-md'), 2)
-	},
-	{
-		// Bare utilities of unclassified families collide
-		// with their sized siblings too (`blur`/`blur-sm`,
-		// `grow`/`grow-0`, `shrink`/`shrink-0`).
-		code: IMPORT_CN + "cn('blur', 'blur-sm');",
-		errors: repeat(conflictCn('blur, blur-sm'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('grow', 'grow-0');",
-		errors: repeat(conflictCn('grow, grow-0'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('shrink', 'shrink-0');",
-		errors: repeat(conflictCn('shrink, shrink-0'), 2)
-	},
-	{
-		// Bare feature-toggle utilities collide with any dashed member of their
-		// family (all set the same single property).
-		code: IMPORT_CN + "cn('transition', 'transition-none');",
-		errors: repeat(conflictCn('transition, transition-none'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('transform', 'transform-gpu');",
-		errors: repeat(conflictCn('transform, transform-gpu'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('filter', 'filter-none');",
-		errors: repeat(conflictCn('filter, filter-none'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('resize', 'resize-x');",
-		errors: repeat(conflictCn('resize, resize-x'), 2)
-	},
-	{
-		// Bare filter toggles collide with their `-0`
-		// reset sibling (same filter sub-property).
-		code: IMPORT_CN + "cn('grayscale', 'grayscale-0');",
-		errors: repeat(conflictCn('grayscale, grayscale-0'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('invert', 'invert-0');",
-		errors: repeat(conflictCn('invert, invert-0'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('sepia', 'sepia-0');",
-		errors: repeat(conflictCn('sepia, sepia-0'), 2)
-	},
-	{
-		// Bare `drop-shadow` and its sized variants are one drop-shadow filter.
-		code: IMPORT_CN + "cn('drop-shadow', 'drop-shadow-md');",
-		errors: repeat(conflictCn('drop-shadow, drop-shadow-md'), 2)
-	},
-	{
-		// `size-*` sets width, so it overlaps `w-*` (value-independent).
-		code: IMPORT_CN + "cn('w-4', 'size-4');",
-		errors: repeat(conflictCn('size-4, w-4'), 2)
-	},
-	{
-		// …and height, so it overlaps `h-*` too.
-		code: IMPORT_CN + "cn('h-full', 'size-4');",
-		errors: repeat(conflictCn('h-full, size-4'), 2)
-	},
+	// Exclusive touch-action keywords conflict (they replace each other).
+	cnConflict('touch-auto', 'touch-none', 'touch-auto, touch-none'),
+	// `touch-pan-x`/`-left`/`-right` all set the same CSS value, so they
+	// conflict directly, not just through the bare `touch-*` bridge.
+	cnConflict('touch-pan-x', 'touch-pan-left', 'touch-pan-left, touch-pan-x'),
+	cnConflict('touch-pan-y', 'touch-pan-up', 'touch-pan-up, touch-pan-y'),
+	// A bare touch-action toggle reaches every pan direction, not just the
+	// bare axis form.
+	cnConflict('touch-none', 'touch-pan-left', 'touch-none, touch-pan-left'),
+	// `reverse` composition is opt-in: `flex-row-reverse` is a direction
+	// value, not a flag, so it still conflicts with `flex-row`.
+	cnConflict('flex-row', 'flex-row-reverse', 'flex-row, flex-row-reverse'),
+	// A single-property color utility collides across value shapes (keyword
+	// vs shaded color).
+	cnConflict('fill-current', 'fill-red-500', 'fill-current, fill-red-500'),
+	// A gradient color keyword collides with a shaded gradient color.
+	cnConflict(
+		'from-transparent',
+		'from-red-500',
+		'from-red-500, from-transparent'
+	),
+	// scroll-snap-type: none conflicts with an axis value.
+	cnConflict('snap-x', 'snap-none', 'snap-none, snap-x'),
+	// Two background-blend-modes conflict.
+	cnConflict(
+		'bg-blend-multiply',
+		'bg-blend-screen',
+		'bg-blend-multiply, bg-blend-screen'
+	),
+	// Two grid-auto-columns values conflict.
+	cnConflict(
+		'auto-cols-max',
+		'auto-cols-min',
+		'auto-cols-max, auto-cols-min'
+	),
+	// Same-axis border-spacing values
+	// conflict; different axes (above) don't.
+	cnConflict(
+		'border-spacing-x-2',
+		'border-spacing-x-4',
+		'border-spacing-x-2, border-spacing-x-4'
+	),
+	// Two table-layout values conflict; layout vs display (above) does not.
+	cnConflict('table-auto', 'table-fixed', 'table-auto, table-fixed'),
+	// Two table display values conflict regardless of segment count.
+	cnConflict(
+		'table-cell',
+		'table-header-group',
+		'table-cell, table-header-group'
+	),
+	// A single-property utility collides across
+	// value shapes (one segment vs hyphenated).
+	cnConflict('ease-in', 'ease-in-out', 'ease-in, ease-in-out'),
+	// text-overflow utilities conflict by default via the
+	// classifier, with no exclusiveGroups opt-in needed.
+	cnConflict('text-ellipsis', 'text-clip', 'text-clip, text-ellipsis'),
+	// Border widths conflict (same width category).
+	cnConflict('border-2', 'border-4', 'border-2, border-4'),
+	// Same flex direction values conflict.
+	cnConflict('flex-row', 'flex-col', 'flex-col, flex-row'),
+	// Same-side border widths conflict; different sides (above) do not.
+	cnConflict('border-t-2', 'border-t-4', 'border-t-2, border-t-4'),
+	// A bare default utility conflicts with its sized sibling: `rounded` is
+	// `rounded-DEFAULT`, so it collides with `rounded-lg`.
+	cnConflict('rounded', 'rounded-lg', 'rounded, rounded-lg'),
+	// Bare `border` is a border-width, so it collides with `border-2`.
+	cnConflict('border', 'border-2', 'border, border-2'),
+	// Bare `ring` is a ring-width, colliding with `ring-2`.
+	cnConflict('ring', 'ring-2', 'ring, ring-2'),
+	// Bare `outline` is an outline-width, colliding with `outline-2`.
+	cnConflict('outline', 'outline-2', 'outline, outline-2'),
+	// Bare `shadow` is a box-shadow, colliding with `shadow-md`.
+	cnConflict('shadow', 'shadow-md', 'shadow, shadow-md'),
+	// Bare utilities of unclassified families collide
+	// with their sized siblings too (`blur`/`blur-sm`,
+	// `grow`/`grow-0`, `shrink`/`shrink-0`).
+	cnConflict('blur', 'blur-sm', 'blur, blur-sm'),
+	cnConflict('grow', 'grow-0', 'grow, grow-0'),
+	cnConflict('shrink', 'shrink-0', 'shrink, shrink-0'),
+	// Bare feature-toggle utilities collide with any dashed member of their
+	// family (all set the same single property).
+	cnConflict('transition', 'transition-none', 'transition, transition-none'),
+	cnConflict('transform', 'transform-gpu', 'transform, transform-gpu'),
+	cnConflict('filter', 'filter-none', 'filter, filter-none'),
+	cnConflict('resize', 'resize-x', 'resize, resize-x'),
+	// Bare filter toggles collide with their `-0`
+	// reset sibling (same filter sub-property).
+	cnConflict('grayscale', 'grayscale-0', 'grayscale, grayscale-0'),
+	cnConflict('invert', 'invert-0', 'invert, invert-0'),
+	cnConflict('sepia', 'sepia-0', 'sepia, sepia-0'),
+	// Bare `drop-shadow` and its sized variants are one drop-shadow filter.
+	cnConflict('drop-shadow', 'drop-shadow-md', 'drop-shadow, drop-shadow-md'),
+	// `size-*` sets width, so it overlaps `w-*` (value-independent).
+	cnConflict('w-4', 'size-4', 'size-4, w-4'),
+	// …and height, so it overlaps `h-*` too.
+	cnConflict('h-full', 'size-4', 'h-full, size-4'),
 	{
 		// With both axes present, `size-*` merges the width
 		// and height groups into one conflict — but
@@ -1886,21 +1758,12 @@ export const NO_CONFLICTING_NS_INVALID = [
 		code: IMPORT_CN + "cn('w-4', 'h-4', 'size-8');",
 		errors: repeat(conflictCn('h-4, size-8, w-4'), 3)
 	},
-	{
-		// Two `size-*` utilities conflict directly (same property).
-		code: IMPORT_CN + "cn('size-4', 'size-8');",
-		errors: repeat(conflictCn('size-4, size-8'), 2)
-	},
-	{
-		// `m-*` sets every margin side, so it overlaps a side utility.
-		code: IMPORT_CN + "cn('m-4', 'mt-2');",
-		errors: repeat(conflictCn('m-4, mt-2'), 2)
-	},
-	{
-		// …and a spacing axis overlaps its physical sides.
-		code: IMPORT_CN + "cn('px-4', 'pl-2');",
-		errors: repeat(conflictCn('pl-2, px-4'), 2)
-	},
+	// Two `size-*` utilities conflict directly (same property).
+	cnConflict('size-4', 'size-8', 'size-4, size-8'),
+	// `m-*` sets every margin side, so it overlaps a side utility.
+	cnConflict('m-4', 'mt-2', 'm-4, mt-2'),
+	// …and a spacing axis overlaps its physical sides.
+	cnConflict('px-4', 'pl-2', 'pl-2, px-4'),
 	{
 		// The whole chain merges when the shorthand bridges it.
 		code: IMPORT_CN + "cn('m-4', 'mx-2', 'ml-1');",
@@ -1946,46 +1809,33 @@ export const NO_CONFLICTING_NS_INVALID = [
 			});`,
 		errors: repeat(conflict('p-2, px-4'), 3)
 	},
-	{
-		// An arbitrary value is one segment regardless of inner dashes, so it
-		// resolves to the very same conflict key as its sized sibling.
-		code: IMPORT_CN + "cn('mt-4', 'mt-[calc(100%-1px)]');",
-		errors: repeat(conflictCn('mt-4, mt-[calc(100%-1px)]'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('w-4', 'w-[calc(100%-2rem)]');",
-		errors: repeat(conflictCn('w-4, w-[calc(100%-2rem)]'), 2)
-	},
-	{
-		// A Tailwind v4 CSS-variable shorthand is one segment regardless of
-		// inner dashes in the variable name, so it conflicts with a sized
-		// sibling the same way a bracketed arbitrary value does.
-		code: IMPORT_CN + "cn('w-4', 'w-(--my-width)');",
-		errors: repeat(conflictCn('w-(--my-width), w-4'), 2)
-	},
-	{
-		// Two CSS-variable shorthands with differing dash counts in the
-		// variable name still land in the same conflict key.
-		code: IMPORT_CN + "cn('w-(--foo)', 'w-(--foo-bar)');",
-		errors: repeat(conflictCn('w-(--foo), w-(--foo-bar)'), 2)
-	},
-	{
-		// Values with different segment counts land in different conflict keys
-		// but still share the segment's overlap node.
-		code: IMPORT_CN + "cn('mt-4', 'mt-safe-bottom');",
-		errors: repeat(conflictCn('mt-4, mt-safe-bottom'), 2)
-	},
-	{
-		// Stacked variants are order-insensitive: both orders share one
-		// canonical prefix.
-		code: IMPORT_CN + "cn('hover:focus:w-4', 'focus:hover:w-8');",
-		errors: repeat(conflictCn('focus:hover:w-8, hover:focus:w-4'), 2)
-	},
-	{
-		// Including on either side of a variant that keeps its place.
-		code: IMPORT_CN + "cn('hover:focus:*:w-4', 'focus:hover:*:w-8');",
-		errors: repeat(conflictCn('focus:hover:*:w-8, hover:focus:*:w-4'), 2)
-	},
+	// An arbitrary value is one segment regardless of inner dashes, so it
+	// resolves to the very same conflict key as its sized sibling.
+	cnConflict('mt-4', 'mt-[calc(100%-1px)]', 'mt-4, mt-[calc(100%-1px)]'),
+	cnConflict('w-4', 'w-[calc(100%-2rem)]', 'w-4, w-[calc(100%-2rem)]'),
+	// A Tailwind v4 CSS-variable shorthand is one segment regardless of
+	// inner dashes in the variable name, so it conflicts with a sized
+	// sibling the same way a bracketed arbitrary value does.
+	cnConflict('w-4', 'w-(--my-width)', 'w-(--my-width), w-4'),
+	// Two CSS-variable shorthands with differing dash counts in the
+	// variable name still land in the same conflict key.
+	cnConflict('w-(--foo)', 'w-(--foo-bar)', 'w-(--foo), w-(--foo-bar)'),
+	// Values with different segment counts land in different conflict keys
+	// but still share the segment's overlap node.
+	cnConflict('mt-4', 'mt-safe-bottom', 'mt-4, mt-safe-bottom'),
+	// Stacked variants are order-insensitive: both orders share one
+	// canonical prefix.
+	cnConflict(
+		'hover:focus:w-4',
+		'focus:hover:w-8',
+		'focus:hover:w-8, hover:focus:w-4'
+	),
+	// Including on either side of a variant that keeps its place.
+	cnConflict(
+		'hover:focus:*:w-4',
+		'focus:hover:*:w-8',
+		'focus:hover:*:w-8, hover:focus:*:w-4'
+	),
 	...[
 		"[&:has(')')]",
 		'[&:has("(")]',
@@ -2025,22 +1875,21 @@ export const NO_CONFLICTING_NS_INVALID = [
 			2
 		)
 	},
-	{
-		// Two background-images conflict — an arbitrary url() is an image.
-		code: IMPORT_CN + "cn('bg-[url(/hero.png)]', 'bg-none');",
-		errors: repeat(conflictCn('bg-[url(/hero.png)], bg-none'), 2)
-	},
-	{
-		// A mask image works the same way.
-		code: IMPORT_CN + "cn('mask-[url(/a.svg)]', 'mask-none');",
-		errors: repeat(conflictCn('mask-[url(/a.svg)], mask-none'), 2)
-	},
-	{
-		// The explicit `bg-size-*` namespace is the same property as the bare
-		// keyword form.
-		code: IMPORT_CN + "cn('bg-size-[3px_4px]', 'bg-cover');",
-		errors: repeat(conflictCn('bg-cover, bg-size-[3px_4px]'), 2)
-	},
+	// Two background-images conflict — an arbitrary url() is an image.
+	cnConflict(
+		'bg-[url(/hero.png)]',
+		'bg-none',
+		'bg-[url(/hero.png)], bg-none'
+	),
+	// A mask image works the same way.
+	cnConflict(
+		'mask-[url(/a.svg)]',
+		'mask-none',
+		'mask-[url(/a.svg)], mask-none'
+	),
+	// The explicit `bg-size-*` namespace is the same property as the bare
+	// keyword form.
+	cnConflict('bg-size-[3px_4px]', 'bg-cover', 'bg-cover, bg-size-[3px_4px]'),
 	{
 		code: IMPORT_CN + "cn('bg-position-(position:--spot)', 'bg-center');",
 		errors: repeat(
@@ -2048,137 +1897,96 @@ export const NO_CONFLICTING_NS_INVALID = [
 			2
 		)
 	},
-	{
-		// Same for the mask namespaces.
-		code: IMPORT_CN + "cn('mask-size-[3px]', 'mask-contain');",
-		errors: repeat(conflictCn('mask-contain, mask-size-[3px]'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('mask-position-[top]', 'mask-center');",
-		errors: repeat(conflictCn('mask-center, mask-position-[top]'), 2)
-	},
-	{
-		// An arbitrary object value is an object-position,
-		// so it collides with the keyword form.
-		code: IMPORT_CN + "cn('object-[center_top]', 'object-center');",
-		errors: repeat(conflictCn('object-[center_top], object-center'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('object-(--spot)', 'object-left-top');",
-		errors: repeat(conflictCn('object-(--spot), object-left-top'), 2)
-	},
-	{
-		// `inset-*` covers the individual offset utilities.
-		code: IMPORT_CN + "cn('inset-0', 'top-4');",
-		errors: repeat(conflictCn('inset-0, top-4'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('inset-x-0', 'left-2');",
-		errors: repeat(conflictCn('inset-x-0, left-2'), 2)
-	},
-	{
-		// A bare axis utility covers its per-axis forms.
-		code: IMPORT_CN + "cn('gap-4', 'gap-x-2');",
-		errors: repeat(conflictCn('gap-4, gap-x-2'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('overflow-hidden', 'overflow-x-auto');",
-		errors: repeat(conflictCn('overflow-hidden, overflow-x-auto'), 2)
-	},
-	{
-		// `translate-none` resets every axis, so it conflicts with the bare
-		// shorthand…
-		code: IMPORT_CN + "cn('translate-none', 'translate-4');",
-		errors: repeat(conflictCn('translate-4, translate-none'), 2)
-	},
-	{
-		// …with a per-axis value…
-		code: IMPORT_CN + "cn('translate-none', 'translate-x-2');",
-		errors: repeat(conflictCn('translate-none, translate-x-2'), 2)
-	},
-	{
-		// …and, unlike the bare shorthand, with `translate-z` too.
-		code: IMPORT_CN + "cn('translate-none', 'translate-z-10');",
-		errors: repeat(conflictCn('translate-none, translate-z-10'), 2)
-	},
-	{
-		// `rounded-*` covers corner sides, which cover their corners.
-		code: IMPORT_CN + "cn('rounded-lg', 'rounded-t-sm');",
-		errors: repeat(conflictCn('rounded-lg, rounded-t-sm'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('rounded-t-lg', 'rounded-tl-sm');",
-		errors: repeat(conflictCn('rounded-t-lg, rounded-tl-sm'), 2)
-	},
-	{
-		// The bare `rounded` default participates in the overlap too.
-		code: IMPORT_CN + "cn('rounded', 'rounded-tl-sm');",
-		errors: repeat(conflictCn('rounded, rounded-tl-sm'), 2)
-	},
-	{
-		// A border width covers the per-side widths, and the width axes cover
-		// their physical sides.
-		code: IMPORT_CN + "cn('border-2', 'border-t-4');",
-		errors: repeat(conflictCn('border-2, border-t-4'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('border-x-2', 'border-l-4');",
-		errors: repeat(conflictCn('border-l-4, border-x-2'), 2)
-	},
-	{
-		// Bare `border-t` is the 1px top width, colliding with `border-t-2`.
-		code: IMPORT_CN + "cn('border-t', 'border-t-2');",
-		errors: repeat(conflictCn('border-t, border-t-2'), 2)
-	},
-	{
-		// Two per-side border colors conflict.
-		code: IMPORT_CN + "cn('border-t-red-500', 'border-t-blue-500');",
-		errors: repeat(conflictCn('border-t-blue-500, border-t-red-500'), 2)
-	},
-	{
-		// A border color covers the per-side colors, mirroring `border-w`.
-		code: IMPORT_CN + "cn('border-red-500', 'border-t-blue-500');",
-		errors: repeat(conflictCn('border-red-500, border-t-blue-500'), 2)
-	},
-	{
-		// Logical block-side border widths conflict with each other…
-		code: IMPORT_CN + "cn('border-bs-2', 'border-bs-4');",
-		errors: repeat(conflictCn('border-bs-2, border-bs-4'), 2)
-	},
-	{
-		// …and the bare border width covers them too, like the physical sides.
-		code: IMPORT_CN + "cn('border-2', 'border-bs-4');",
-		errors: repeat(conflictCn('border-2, border-bs-4'), 2)
-	},
-	{
-		// Bare `border-spacing` covers its per-axis forms.
-		code: IMPORT_CN + "cn('border-spacing-2', 'border-spacing-x-4');",
-		errors: repeat(conflictCn('border-spacing-2, border-spacing-x-4'), 2)
-	},
-	{
-		// The scroll-margin family overlaps like the plain spacing one.
-		code: IMPORT_CN + "cn('scroll-m-4', 'scroll-mt-2');",
-		errors: repeat(conflictCn('scroll-m-4, scroll-mt-2'), 2)
-	},
-	{
-		// `m-*`/`p-*` also cover the logical block sides (`mbs`/`pbs`).
-		code: IMPORT_CN + "cn('m-4', 'mbs-2');",
-		errors: repeat(conflictCn('m-4, mbs-2'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('p-4', 'pbe-2');",
-		errors: repeat(conflictCn('p-4, pbe-2'), 2)
-	},
-	{
-		// …and so does `scroll-m`/`scroll-p`.
-		code: IMPORT_CN + "cn('scroll-m-4', 'scroll-mbs-2');",
-		errors: repeat(conflictCn('scroll-m-4, scroll-mbs-2'), 2)
-	},
-	{
-		// `inset-*` also covers the logical block-side offsets.
-		code: IMPORT_CN + "cn('inset-0', 'inset-bs-4');",
-		errors: repeat(conflictCn('inset-0, inset-bs-4'), 2)
-	},
+	// Same for the mask namespaces.
+	cnConflict(
+		'mask-size-[3px]',
+		'mask-contain',
+		'mask-contain, mask-size-[3px]'
+	),
+	cnConflict(
+		'mask-position-[top]',
+		'mask-center',
+		'mask-center, mask-position-[top]'
+	),
+	// An arbitrary object value is an object-position,
+	// so it collides with the keyword form.
+	cnConflict(
+		'object-[center_top]',
+		'object-center',
+		'object-[center_top], object-center'
+	),
+	cnConflict(
+		'object-(--spot)',
+		'object-left-top',
+		'object-(--spot), object-left-top'
+	),
+	// `inset-*` covers the individual offset utilities.
+	cnConflict('inset-0', 'top-4', 'inset-0, top-4'),
+	cnConflict('inset-x-0', 'left-2', 'inset-x-0, left-2'),
+	// A bare axis utility covers its per-axis forms.
+	cnConflict('gap-4', 'gap-x-2', 'gap-4, gap-x-2'),
+	cnConflict(
+		'overflow-hidden',
+		'overflow-x-auto',
+		'overflow-hidden, overflow-x-auto'
+	),
+	// `translate-none` resets every axis, so it conflicts with the bare
+	// shorthand…
+	cnConflict('translate-none', 'translate-4', 'translate-4, translate-none'),
+	// …with a per-axis value…
+	cnConflict(
+		'translate-none',
+		'translate-x-2',
+		'translate-none, translate-x-2'
+	),
+	// …and, unlike the bare shorthand, with `translate-z` too.
+	cnConflict(
+		'translate-none',
+		'translate-z-10',
+		'translate-none, translate-z-10'
+	),
+	// `rounded-*` covers corner sides, which cover their corners.
+	cnConflict('rounded-lg', 'rounded-t-sm', 'rounded-lg, rounded-t-sm'),
+	cnConflict('rounded-t-lg', 'rounded-tl-sm', 'rounded-t-lg, rounded-tl-sm'),
+	// The bare `rounded` default participates in the overlap too.
+	cnConflict('rounded', 'rounded-tl-sm', 'rounded, rounded-tl-sm'),
+	// A border width covers the per-side widths, and the width axes cover
+	// their physical sides.
+	cnConflict('border-2', 'border-t-4', 'border-2, border-t-4'),
+	cnConflict('border-x-2', 'border-l-4', 'border-l-4, border-x-2'),
+	// Bare `border-t` is the 1px top width, colliding with `border-t-2`.
+	cnConflict('border-t', 'border-t-2', 'border-t, border-t-2'),
+	// Two per-side border colors conflict.
+	cnConflict(
+		'border-t-red-500',
+		'border-t-blue-500',
+		'border-t-blue-500, border-t-red-500'
+	),
+	// A border color covers the per-side colors, mirroring `border-w`.
+	cnConflict(
+		'border-red-500',
+		'border-t-blue-500',
+		'border-red-500, border-t-blue-500'
+	),
+	// Logical block-side border widths conflict with each other…
+	cnConflict('border-bs-2', 'border-bs-4', 'border-bs-2, border-bs-4'),
+	// …and the bare border width covers them too, like the physical sides.
+	cnConflict('border-2', 'border-bs-4', 'border-2, border-bs-4'),
+	// Bare `border-spacing` covers its per-axis forms.
+	cnConflict(
+		'border-spacing-2',
+		'border-spacing-x-4',
+		'border-spacing-2, border-spacing-x-4'
+	),
+	// The scroll-margin family overlaps like the plain spacing one.
+	cnConflict('scroll-m-4', 'scroll-mt-2', 'scroll-m-4, scroll-mt-2'),
+	// `m-*`/`p-*` also cover the logical block sides (`mbs`/`pbs`).
+	cnConflict('m-4', 'mbs-2', 'm-4, mbs-2'),
+	cnConflict('p-4', 'pbe-2', 'p-4, pbe-2'),
+	// …and so does `scroll-m`/`scroll-p`.
+	cnConflict('scroll-m-4', 'scroll-mbs-2', 'scroll-m-4, scroll-mbs-2'),
+	// `inset-*` also covers the logical block-side offsets.
+	cnConflict('inset-0', 'inset-bs-4', 'inset-0, inset-bs-4'),
 	{
 		// Compounds matching the same variant value apply together.
 		code:
@@ -2311,66 +2119,46 @@ export const NO_CONFLICTING_NS_INVALID = [
 		options: [{ exclusiveGroups: true }],
 		errors: repeat(conflictCn('not-sr-only, sr-only'), 2)
 	},
-	{
-		// Font-variant-numeric spacing styles are the same property, so they
-		// conflict by default — no opt-in needed (unlike `display`, these
-		// words are specific enough to not collide with project class names).
-		code: IMPORT_CN + "cn('tabular-nums', 'proportional-nums');",
-		errors: repeat(conflictCn('proportional-nums, tabular-nums'), 2)
-	},
-	{
-		// `normal-nums` resets the whole property, so it conflicts with a
-		// value from any of the other font-variant-numeric categories too.
-		code: IMPORT_CN + "cn('normal-nums', 'diagonal-fractions');",
-		errors: repeat(conflictCn('diagonal-fractions, normal-nums'), 2)
-	},
-	{
-		// `truncate` forces text-overflow, so it conflicts with the explicit
-		// `text-ellipsis`/`text-clip` utilities by default — no opt-in needed.
-		code: IMPORT_CN + "cn('truncate', 'text-ellipsis');",
-		errors: repeat(conflictCn('text-ellipsis, truncate'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('truncate', 'text-clip');",
-		errors: repeat(conflictCn('text-clip, truncate'), 2)
-	},
-	{
-		// `truncate` also sets overflow (both axes) and white-space.
-		code: IMPORT_CN + "cn('truncate', 'overflow-visible');",
-		errors: repeat(conflictCn('overflow-visible, truncate'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('truncate', 'overflow-x-auto');",
-		errors: repeat(conflictCn('overflow-x-auto, truncate'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('truncate', 'whitespace-normal');",
-		errors: repeat(conflictCn('truncate, whitespace-normal'), 2)
-	},
-	{
-		// Two `line-clamp-*` values conflict directly (same property).
-		code: IMPORT_CN + "cn('line-clamp-3', 'line-clamp-4');",
-		errors: repeat(conflictCn('line-clamp-3, line-clamp-4'), 2)
-	},
-	{
-		// `line-clamp-*` forces `display`, so it conflicts with any display
-		// keyword by default — no opt-in needed, unlike display-vs-display.
-		code: IMPORT_CN + "cn('line-clamp-3', 'flex');",
-		errors: repeat(conflictCn('flex, line-clamp-3'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('line-clamp-3', 'hidden');",
-		errors: repeat(conflictCn('hidden, line-clamp-3'), 2)
-	},
-	{
-		// `line-clamp-*` also forces `overflow: hidden`.
-		code: IMPORT_CN + "cn('line-clamp-3', 'overflow-visible');",
-		errors: repeat(conflictCn('line-clamp-3, overflow-visible'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('line-clamp-3', 'overflow-x-auto');",
-		errors: repeat(conflictCn('line-clamp-3, overflow-x-auto'), 2)
-	},
+	// Font-variant-numeric spacing styles are the same property, so they
+	// conflict by default — no opt-in needed (unlike `display`, these
+	// words are specific enough to not collide with project class names).
+	cnConflict(
+		'tabular-nums',
+		'proportional-nums',
+		'proportional-nums, tabular-nums'
+	),
+	// `normal-nums` resets the whole property, so it conflicts with a
+	// value from any of the other font-variant-numeric categories too.
+	cnConflict(
+		'normal-nums',
+		'diagonal-fractions',
+		'diagonal-fractions, normal-nums'
+	),
+	// `truncate` forces text-overflow, so it conflicts with the explicit
+	// `text-ellipsis`/`text-clip` utilities by default — no opt-in needed.
+	cnConflict('truncate', 'text-ellipsis', 'text-ellipsis, truncate'),
+	cnConflict('truncate', 'text-clip', 'text-clip, truncate'),
+	// `truncate` also sets overflow (both axes) and white-space.
+	cnConflict('truncate', 'overflow-visible', 'overflow-visible, truncate'),
+	cnConflict('truncate', 'overflow-x-auto', 'overflow-x-auto, truncate'),
+	cnConflict('truncate', 'whitespace-normal', 'truncate, whitespace-normal'),
+	// Two `line-clamp-*` values conflict directly (same property).
+	cnConflict('line-clamp-3', 'line-clamp-4', 'line-clamp-3, line-clamp-4'),
+	// `line-clamp-*` forces `display`, so it conflicts with any display
+	// keyword by default — no opt-in needed, unlike display-vs-display.
+	cnConflict('line-clamp-3', 'flex', 'flex, line-clamp-3'),
+	cnConflict('line-clamp-3', 'hidden', 'hidden, line-clamp-3'),
+	// `line-clamp-*` also forces `overflow: hidden`.
+	cnConflict(
+		'line-clamp-3',
+		'overflow-visible',
+		'line-clamp-3, overflow-visible'
+	),
+	cnConflict(
+		'line-clamp-3',
+		'overflow-x-auto',
+		'line-clamp-3, overflow-x-auto'
+	),
 	{
 		// The bridge merges every present display keyword into one group, since
 		// `flex` and `hidden` both reach `line-clamp` (and, transitively, each
@@ -2378,26 +2166,14 @@ export const NO_CONFLICTING_NS_INVALID = [
 		code: IMPORT_CN + "cn('line-clamp-3', 'flex', 'hidden');",
 		errors: repeat(conflictCn('flex, hidden, line-clamp-3'), 3)
 	},
-	{
-		// The bridge reaches the hyphenated display keywords too,
-		// whichever dash family they take their conflict key from.
-		code: IMPORT_CN + "cn('line-clamp-3', 'inline-flex');",
-		errors: repeat(conflictCn('inline-flex, line-clamp-3'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('line-clamp-3', 'table-cell');",
-		errors: repeat(conflictCn('line-clamp-3, table-cell'), 2)
-	},
-	{
-		// `flow-root` has no dash family of its own, `list-item`
-		// shares one with the list-style-type utilities.
-		code: IMPORT_CN + "cn('line-clamp-3', 'flow-root');",
-		errors: repeat(conflictCn('flow-root, line-clamp-3'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('line-clamp-3', 'list-item');",
-		errors: repeat(conflictCn('line-clamp-3, list-item'), 2)
-	},
+	// The bridge reaches the hyphenated display keywords too,
+	// whichever dash family they take their conflict key from.
+	cnConflict('line-clamp-3', 'inline-flex', 'inline-flex, line-clamp-3'),
+	cnConflict('line-clamp-3', 'table-cell', 'line-clamp-3, table-cell'),
+	// `flow-root` has no dash family of its own, `list-item`
+	// shares one with the list-style-type utilities.
+	cnConflict('line-clamp-3', 'flow-root', 'flow-root, line-clamp-3'),
+	cnConflict('line-clamp-3', 'list-item', 'line-clamp-3, list-item'),
 	{
 		// Enabling `exclusiveGroups` gives a display keyword a group conflict
 		// key, but must not cost it the always-on `line-clamp` bridge above.
@@ -2417,65 +2193,48 @@ export const NO_CONFLICTING_NS_INVALID = [
 		options: [{ exclusiveGroups: [['truncate', 'text-ellipsis']] }],
 		errors: repeat(conflictCn('overflow-auto, truncate'), 2)
 	},
-	{
-		// `@container`/`@container-normal`/`@container-size` all set one
-		// property, so they conflict with each other directly.
-		code: IMPORT_CN + "cn('@container', '@container-normal');",
-		errors: repeat(conflictCn('@container, @container-normal'), 2)
-	},
-	{
-		// Two named containers conflict too, regardless of the actual name —
-		// tailwind-merge doesn't distinguish container names either.
-		code: IMPORT_CN + "cn('@container/sidebar', '@container-size/nav');",
-		errors: repeat(conflictCn('@container-size/nav, @container/sidebar'), 2)
-	},
-	{
-		// Naming a container also sets its type, so it conflicts with a plain
-		// `container-type` utility too.
-		code: IMPORT_CN + "cn('@container-normal', '@container/sidebar');",
-		errors: repeat(conflictCn('@container-normal, @container/sidebar'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('@container', '@container/sidebar');",
-		errors: repeat(conflictCn('@container, @container/sidebar'), 2)
-	},
-	{
-		// `flex-1`/`flex-auto`/`flex-none` set grow, shrink, and basis at once.
-		code: IMPORT_CN + "cn('flex-1', 'grow-0');",
-		errors: repeat(conflictCn('flex-1, grow-0'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('flex-auto', 'basis-4');",
-		errors: repeat(conflictCn('basis-4, flex-auto'), 2)
-	},
-	{
-		// The bare `grow`/`shrink` defaults participate in the overlap too.
-		code: IMPORT_CN + "cn('flex-none', 'shrink');",
-		errors: repeat(conflictCn('flex-none, shrink'), 2)
-	},
+	// `@container`/`@container-normal`/`@container-size` all set one
+	// property, so they conflict with each other directly.
+	cnConflict(
+		'@container',
+		'@container-normal',
+		'@container, @container-normal'
+	),
+	// Two named containers conflict too, regardless of the actual name —
+	// tailwind-merge doesn't distinguish container names either.
+	cnConflict(
+		'@container/sidebar',
+		'@container-size/nav',
+		'@container-size/nav, @container/sidebar'
+	),
+	// Naming a container also sets its type, so it conflicts with a plain
+	// `container-type` utility too.
+	cnConflict(
+		'@container-normal',
+		'@container/sidebar',
+		'@container-normal, @container/sidebar'
+	),
+	cnConflict(
+		'@container',
+		'@container/sidebar',
+		'@container, @container/sidebar'
+	),
+	// `flex-1`/`flex-auto`/`flex-none` set grow, shrink, and basis at once.
+	cnConflict('flex-1', 'grow-0', 'flex-1, grow-0'),
+	cnConflict('flex-auto', 'basis-4', 'basis-4, flex-auto'),
+	// The bare `grow`/`shrink` defaults participate in the overlap too.
+	cnConflict('flex-none', 'shrink', 'flex-none, shrink'),
 	{
 		// The sizing shorthand bridges every present longhand into one group.
 		code: IMPORT_CN + "cn('flex-1', 'grow-0', 'shrink-0');",
 		errors: repeat(conflictCn('flex-1, grow-0, shrink-0'), 3)
 	},
-	{
-		// Tailwind v3's `flex-grow-*` is the same property as `grow-*`.
-		code: IMPORT_CN + "cn('flex-grow-0', 'grow');",
-		errors: repeat(conflictCn('flex-grow-0, grow'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('flex-shrink-0', 'shrink-0');",
-		errors: repeat(conflictCn('flex-shrink-0, shrink-0'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('flex-basis-0', 'basis-1/2');",
-		errors: repeat(conflictCn('basis-1/2, flex-basis-0'), 2)
-	},
-	{
-		// And the sizing shorthand reaches the v3 longhands the same way.
-		code: IMPORT_CN + "cn('flex-1', 'flex-grow-0');",
-		errors: repeat(conflictCn('flex-1, flex-grow-0'), 2)
-	},
+	// Tailwind v3's `flex-grow-*` is the same property as `grow-*`.
+	cnConflict('flex-grow-0', 'grow', 'flex-grow-0, grow'),
+	cnConflict('flex-shrink-0', 'shrink-0', 'flex-shrink-0, shrink-0'),
+	cnConflict('flex-basis-0', 'basis-1/2', 'basis-1/2, flex-basis-0'),
+	// And the sizing shorthand reaches the v3 longhands the same way.
+	cnConflict('flex-1', 'flex-grow-0', 'flex-1, flex-grow-0'),
 	{
 		// Opt-in grouping is respected inside an sv() config too, per slot.
 		code: IMPORT + "sv({ base: 'absolute fixed', variants: {} });",
@@ -2558,11 +2317,12 @@ export const NO_CONFLICTING_NS_INVALID = [
 		code: IMPORT_CN + "cn(cond ? ['w-100', 'w-200'] : 'block');",
 		errors: 2
 	},
-	{
-		// Two drop-shadow sizes conflict.
-		code: IMPORT_CN + "cn('drop-shadow-sm', 'drop-shadow-md');",
-		errors: repeat(conflictCn('drop-shadow-md, drop-shadow-sm'), 2)
-	},
+	// Two drop-shadow sizes conflict.
+	cnConflict(
+		'drop-shadow-sm',
+		'drop-shadow-md',
+		'drop-shadow-md, drop-shadow-sm'
+	),
 	{
 		// Two drop-shadow colors conflict.
 		code: IMPORT_CN + "cn('drop-shadow-red-500', 'drop-shadow-blue-500');",
@@ -2571,44 +2331,35 @@ export const NO_CONFLICTING_NS_INVALID = [
 			2
 		)
 	},
-	{
-		// Two transform rendering hints conflict.
-		code: IMPORT_CN + "cn('transform-gpu', 'transform-cpu');",
-		errors: repeat(conflictCn('transform-cpu, transform-gpu'), 2)
-	},
-	{
-		// Two transform-style values conflict.
-		code: IMPORT_CN + "cn('transform-3d', 'transform-flat');",
-		errors: repeat(conflictCn('transform-3d, transform-flat'), 2)
-	},
-	{
-		// A single-segment and a hyphenated color-scheme value conflict, even
-		// though they have different dash counts.
-		code: IMPORT_CN + "cn('scheme-dark', 'scheme-only-dark');",
-		errors: repeat(conflictCn('scheme-dark, scheme-only-dark'), 2)
-	},
-	{
-		// break-normal, break-words, break-all, and break-keep are all
-		// word-break values, so any two of them conflict.
-		code: IMPORT_CN + "cn('break-words', 'break-all');",
-		errors: repeat(conflictCn('break-all, break-words'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('break-normal', 'break-keep');",
-		errors: repeat(conflictCn('break-keep, break-normal'), 2)
-	},
-	{
-		// stroke-none sets the stroke color, so it conflicts with another
-		// stroke color rather than a stroke width.
-		code: IMPORT_CN + "cn('stroke-none', 'stroke-red-500');",
-		errors: repeat(conflictCn('stroke-none, stroke-red-500'), 2)
-	},
-	{
-		// divide-hidden is a divide-style keyword, so it conflicts with another
-		// divide-style value.
-		code: IMPORT_CN + "cn('divide-hidden', 'divide-solid');",
-		errors: repeat(conflictCn('divide-hidden, divide-solid'), 2)
-	},
+	// Two transform rendering hints conflict.
+	cnConflict(
+		'transform-gpu',
+		'transform-cpu',
+		'transform-cpu, transform-gpu'
+	),
+	// Two transform-style values conflict.
+	cnConflict(
+		'transform-3d',
+		'transform-flat',
+		'transform-3d, transform-flat'
+	),
+	// A single-segment and a hyphenated color-scheme value conflict, even
+	// though they have different dash counts.
+	cnConflict(
+		'scheme-dark',
+		'scheme-only-dark',
+		'scheme-dark, scheme-only-dark'
+	),
+	// break-normal, break-words, break-all, and break-keep are all
+	// word-break values, so any two of them conflict.
+	cnConflict('break-words', 'break-all', 'break-all, break-words'),
+	cnConflict('break-normal', 'break-keep', 'break-keep, break-normal'),
+	// stroke-none sets the stroke color, so it conflicts with another
+	// stroke color rather than a stroke width.
+	cnConflict('stroke-none', 'stroke-red-500', 'stroke-none, stroke-red-500'),
+	// divide-hidden is a divide-style keyword, so it conflicts with another
+	// divide-style value.
+	cnConflict('divide-hidden', 'divide-solid', 'divide-hidden, divide-solid'),
 	{
 		// Two font-stretch values conflict.
 		code: IMPORT_CN + "cn('font-stretch-condensed', 'font-stretch-50%');",
@@ -2617,79 +2368,46 @@ export const NO_CONFLICTING_NS_INVALID = [
 			2
 		)
 	},
-	{
-		// Two align-items values conflict.
-		code: IMPORT_CN + "cn('items-center', 'items-start');",
-		errors: repeat(conflictCn('items-center, items-start'), 2)
-	},
-	{
-		// Two align-self values conflict, including the `-safe` v4.1 variant.
-		code: IMPORT_CN + "cn('self-end', 'self-end-safe');",
-		errors: repeat(conflictCn('self-end, self-end-safe'), 2)
-	},
-	{
-		// Two inline-size values conflict.
-		code: IMPORT_CN + "cn('inline-4', 'inline-full');",
-		errors: repeat(conflictCn('inline-4, inline-full'), 2)
-	},
-	{
-		// Two inline display keywords conflict with each other.
-		code: IMPORT_CN + "cn('inline-flex', 'inline-table');",
-		errors: repeat(conflictCn('inline-flex, inline-table'), 2)
-	},
-	{
-		// Two block-size values conflict.
-		code: IMPORT_CN + "cn('block-full', 'block-4');",
-		errors: repeat(conflictCn('block-4, block-full'), 2)
-	},
-	{
-		// Two transition-property values conflict.
-		code: IMPORT_CN + "cn('transition-colors', 'transition-none');",
-		errors: repeat(conflictCn('transition-colors, transition-none'), 2)
-	},
-	{
-		// Two transition-behavior values conflict.
-		code: IMPORT_CN + "cn('transition-normal', 'transition-discrete');",
-		errors: repeat(conflictCn('transition-discrete, transition-normal'), 2)
-	},
-	{
-		// Two overflow-wrap values conflict, despite differing dash counts.
-		code: IMPORT_CN + "cn('wrap-break-word', 'wrap-anywhere');",
-		errors: repeat(conflictCn('wrap-anywhere, wrap-break-word'), 2)
-	},
-	{
-		// col-auto, col-span-*, and a bare col-3 are one classGroup.
-		code: IMPORT_CN + "cn('col-auto', 'col-span-3');",
-		errors: repeat(conflictCn('col-auto, col-span-3'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('col-3', 'col-span-full');",
-		errors: repeat(conflictCn('col-3, col-span-full'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('row-auto', 'row-span-2');",
-		errors: repeat(conflictCn('row-auto, row-span-2'), 2)
-	},
-	{
-		// `inset-s-*` is tailwind-merge's own alias for `start-*` — the same
-		// classGroup — so they conflict directly.
-		code: IMPORT_CN + "cn('inset-s-4', 'start-2');",
-		errors: repeat(conflictCn('inset-s-4, start-2'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('inset-e-4', 'end-2');",
-		errors: repeat(conflictCn('end-2, inset-e-4'), 2)
-	},
-	{
-		// A bracketed CSS color name collides with another color.
-		code: IMPORT_CN + "cn('text-[red]', 'text-blue-500');",
-		errors: repeat(conflictCn('text-[red], text-blue-500'), 2)
-	},
-	{
-		// A bracketed background position collides with a position keyword.
-		code: IMPORT_CN + "cn('bg-[left_50%]', 'bg-top');",
-		errors: repeat(conflictCn('bg-[left_50%], bg-top'), 2)
-	},
+	// Two align-items values conflict.
+	cnConflict('items-center', 'items-start', 'items-center, items-start'),
+	// Two align-self values conflict, including the `-safe` v4.1 variant.
+	cnConflict('self-end', 'self-end-safe', 'self-end, self-end-safe'),
+	// Two inline-size values conflict.
+	cnConflict('inline-4', 'inline-full', 'inline-4, inline-full'),
+	// Two inline display keywords conflict with each other.
+	cnConflict('inline-flex', 'inline-table', 'inline-flex, inline-table'),
+	// Two block-size values conflict.
+	cnConflict('block-full', 'block-4', 'block-4, block-full'),
+	// Two transition-property values conflict.
+	cnConflict(
+		'transition-colors',
+		'transition-none',
+		'transition-colors, transition-none'
+	),
+	// Two transition-behavior values conflict.
+	cnConflict(
+		'transition-normal',
+		'transition-discrete',
+		'transition-discrete, transition-normal'
+	),
+	// Two overflow-wrap values conflict, despite differing dash counts.
+	cnConflict(
+		'wrap-break-word',
+		'wrap-anywhere',
+		'wrap-anywhere, wrap-break-word'
+	),
+	// col-auto, col-span-*, and a bare col-3 are one classGroup.
+	cnConflict('col-auto', 'col-span-3', 'col-auto, col-span-3'),
+	cnConflict('col-3', 'col-span-full', 'col-3, col-span-full'),
+	cnConflict('row-auto', 'row-span-2', 'row-auto, row-span-2'),
+	// `inset-s-*` is tailwind-merge's own alias for `start-*` — the same
+	// classGroup — so they conflict directly.
+	cnConflict('inset-s-4', 'start-2', 'inset-s-4, start-2'),
+	cnConflict('inset-e-4', 'end-2', 'end-2, inset-e-4'),
+	// A bracketed CSS color name collides with another color.
+	cnConflict('text-[red]', 'text-blue-500', 'text-[red], text-blue-500'),
+	// A bracketed background position collides with a position keyword.
+	cnConflict('bg-[left_50%]', 'bg-top', 'bg-[left_50%], bg-top'),
 	{
 		// Two font-feature-settings values conflict, distinct from weight and
 		// family.
@@ -2699,12 +2417,13 @@ export const NO_CONFLICTING_NS_INVALID = [
 			2
 		)
 	},
-	{
-		// Two mix-blend-mode values conflict, regardless of keyword segment
-		// count.
-		code: IMPORT_CN + "cn('mix-blend-normal', 'mix-blend-color-dodge');",
-		errors: repeat(conflictCn('mix-blend-color-dodge, mix-blend-normal'), 2)
-	},
+	// Two mix-blend-mode values conflict, regardless of keyword segment
+	// count.
+	cnConflict(
+		'mix-blend-normal',
+		'mix-blend-color-dodge',
+		'mix-blend-color-dodge, mix-blend-normal'
+	),
 	{
 		// Two perspective-origin values conflict, regardless of keyword
 		// segment count.
@@ -2819,67 +2538,45 @@ export const NO_CONFLICTING_NS_INVALID = [
 		options: [{ prefix: 'tw-' }],
 		errors: repeat(dupCn('card-body'), 2)
 	},
-	{
-		// An inline/block axis covers its logical sides too.
-		code: IMPORT_CN + "cn('px-4', 'ps-2');",
-		errors: repeat(conflictCn('ps-2, px-4'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('my-2', 'mbe-1');",
-		errors: repeat(conflictCn('mbe-1, my-2'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('scroll-px-2', 'scroll-pe-4');",
-		errors: repeat(conflictCn('scroll-pe-4, scroll-px-2'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('border-x-2', 'border-s-4');",
-		errors: repeat(conflictCn('border-s-4, border-x-2'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('border-y-red-500', 'border-bs-blue-500');",
-		errors: repeat(conflictCn('border-bs-blue-500, border-y-red-500'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('inset-x-0', 'start-2');",
-		errors: repeat(conflictCn('inset-x-0, start-2'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('inset-y-0', 'inset-bs-4');",
-		errors: repeat(conflictCn('inset-bs-4, inset-y-0'), 2)
-	},
-	{
-		// A single-word custom color on a gradient or mask stop is a color.
-		code: IMPORT_CN + "cn('from-red-500', 'from-brand');",
-		errors: repeat(conflictCn('from-brand, from-red-500'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('mask-t-from-red-500', 'mask-t-from-brand');",
-		errors: repeat(conflictCn('mask-t-from-brand, mask-t-from-red-500'), 2)
-	},
-	{
-		// An untyped mask variable is a mask image.
-		code: IMPORT_CN + "cn('mask-none', 'mask-(--x)');",
-		errors: repeat(conflictCn('mask-(--x), mask-none'), 2)
-	},
-	{
-		// An untyped `[var(…)]` is the same as the `(--x)` shorthand.
-		code: IMPORT_CN + "cn('text-red-500', 'text-[var(--c)]');",
-		errors: repeat(conflictCn('text-[var(--c)], text-red-500'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('shadow-lg', 'shadow-[var(--s)]');",
-		errors: repeat(conflictCn('shadow-[var(--s)], shadow-lg'), 2)
-	},
-	{
-		// Two arbitrary properties setting the same property conflict.
-		code: IMPORT_CN + "cn('[color:red]', '[color:blue]');",
-		errors: repeat(conflictCn('[color:blue], [color:red]'), 2)
-	},
-	{
-		code: IMPORT_CN + "cn('hover:[--x:1]', 'hover:[--x:2]');",
-		errors: repeat(conflictCn('hover:[--x:1], hover:[--x:2]'), 2)
-	},
+	// An inline/block axis covers its logical sides too.
+	cnConflict('px-4', 'ps-2', 'ps-2, px-4'),
+	cnConflict('my-2', 'mbe-1', 'mbe-1, my-2'),
+	cnConflict('scroll-px-2', 'scroll-pe-4', 'scroll-pe-4, scroll-px-2'),
+	cnConflict('border-x-2', 'border-s-4', 'border-s-4, border-x-2'),
+	cnConflict(
+		'border-y-red-500',
+		'border-bs-blue-500',
+		'border-bs-blue-500, border-y-red-500'
+	),
+	cnConflict('inset-x-0', 'start-2', 'inset-x-0, start-2'),
+	cnConflict('inset-y-0', 'inset-bs-4', 'inset-bs-4, inset-y-0'),
+	// A single-word custom color on a gradient or mask stop is a color.
+	cnConflict('from-red-500', 'from-brand', 'from-brand, from-red-500'),
+	cnConflict(
+		'mask-t-from-red-500',
+		'mask-t-from-brand',
+		'mask-t-from-brand, mask-t-from-red-500'
+	),
+	// An untyped mask variable is a mask image.
+	cnConflict('mask-none', 'mask-(--x)', 'mask-(--x), mask-none'),
+	// An untyped `[var(…)]` is the same as the `(--x)` shorthand.
+	cnConflict(
+		'text-red-500',
+		'text-[var(--c)]',
+		'text-[var(--c)], text-red-500'
+	),
+	cnConflict(
+		'shadow-lg',
+		'shadow-[var(--s)]',
+		'shadow-[var(--s)], shadow-lg'
+	),
+	// Two arbitrary properties setting the same property conflict.
+	cnConflict('[color:red]', '[color:blue]', '[color:blue], [color:red]'),
+	cnConflict(
+		'hover:[--x:1]',
+		'hover:[--x:2]',
+		'hover:[--x:1], hover:[--x:2]'
+	),
 	{
 		code: IMPORT_CN + "cn('[mask-type:alpha]!', '[mask-type:luminance]');",
 		errors: repeat(

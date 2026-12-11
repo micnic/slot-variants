@@ -97,3 +97,10 @@ export const restyle = (token: string, internal: string, slot = 'base') =>
 	err('conflict', { token, internal, slot });
 
 export const conflictCn = (tokens: string) => err('conflictCn', { tokens });
+
+// A `cn()` call of two conflicting classes, with the `conflictCn` finding
+// `tokens` reported once per class.
+export const cnConflict = (first: string, second: string, tokens: string) => ({
+	code: `${IMPORT_CN}cn('${first}', '${second}');`,
+	errors: repeat(conflictCn(tokens), 2)
+});
