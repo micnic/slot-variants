@@ -92,11 +92,7 @@ type CallStyles = {
 // What a config takes from the parent in `extend`: the slot and group names
 // a slot object of it may name, the slots of each group, and the presets a
 // compound of it may name.
-type Inherited = {
-	slots: ReadonlySet<string>;
-	groups: GroupSlots;
-	presets: Presets;
-};
+type Inherited = Pick<InternalStyles, 'slotNames' | 'groupSlots' | 'presets'>;
 
 type Presets = ReadonlyMap<string, PresetValues>;
 
@@ -247,8 +243,8 @@ const REACT_MEMO: ImportSource = {
 const NO_PRESETS: Presets = new Map();
 
 const NO_INHERITED: Inherited = {
-	slots: EMPTY_SLOT_NAMES,
-	groups: EMPTY_GROUPS,
+	slotNames: EMPTY_SLOT_NAMES,
+	groupSlots: EMPTY_GROUPS,
 	presets: NO_PRESETS
 };
 
@@ -377,7 +373,7 @@ const buildStyles = (
 	inherited: Inherited = NO_INHERITED
 ): InternalStyles => {
 	const slotNames = new Set([
-		...inherited.slots,
+		...inherited.slotNames,
 		...getConfigSlotNames(config, sourceCode)
 	]);
 	const defaults = resolveContainer(
@@ -395,7 +391,7 @@ const buildStyles = (
 			collectConfigEntries(
 				config,
 				slotNames,
-				inherited.groups,
+				inherited.groupSlots,
 				// A compound may name a parent's preset too
 				mergePresets([inherited.presets, presets], true),
 				args,
@@ -409,7 +405,7 @@ const buildStyles = (
 		optional: readOptionalVariants(config, defaulted, sourceCode),
 		defaulted,
 		groupSlots: joinLists([
-			inherited.groups,
+			inherited.groupSlots,
 			readGroups(
 				getConfigRecord(config, 'groups', sourceCode),
 				sourceCode
@@ -567,42 +563,6 @@ const readCallProps = (
 	return { read: EMPTY_PROPS, spreads: [spread], overridable: NO_KEYS };
 };
 
-// The outer call's props a slot call keeps under the preset it names, as
-// `sv()` merges them: those for the variants the preset sets give way to it,
-// and any of them may when it can't be read in full.
-const readOuterProps = (
-	outer: CallProps,
-	inner: CallProps,
-	options: CallOptions,
-	ctx: StyledContext
-): CallProps => {
-	const preset = readPresetMatchers(inner.read.get('preset'), options, ctx);
-
-	if (preset === NO_PRESET) {
-		return outer;
-	}
-
-	const read = new Map(outer.read);
-	const overridable = new Set(outer.overridable);
-
-	for (const key of preset.matchers.keys()) {
-		read.delete(key);
-	}
-
-	if (!preset.complete) {
-		for (const key of read.keys()) {
-			overridable.add(key);
-		}
-	}
-
-	return {
-		read,
-		spreads: outer.spreads,
-		overridable,
-		basePreset: outer.read.get('preset')
-	};
-};
-
 // The spreads of two calls' props, the outer call's first; null when either
 // has a key that can't be read.
 const joinSpreads = (
@@ -617,19 +577,30 @@ const joinSpreads = (
 };
 
 // The props a slot call runs its variant function with: the outer call's,
-// with its own merged in. Spreads of its own may replace any of the outer
-// call's, which are then read as ones a spread may replace.
+// with its own merged in. A preset of its own replaces the outer call's props
+// for the variants it sets, and with what it sets unknown, may replace any of
+// them; so may spreads of its own, and the outer call's are then read as ones
+// a spread may replace.
 const mergeCallProps = (
-	outerProps: CallProps,
+	outer: CallProps,
 	inner: CallProps,
 	options: CallOptions,
 	ctx: StyledContext
 ): CallProps => {
-	const outer = readOuterProps(outerProps, inner, options, ctx);
+	const preset = readPresetMatchers(inner.read.get('preset'), options, ctx);
 	const read = new Map(outer.read);
 	const overridable = new Set(outer.overridable);
+	let { basePreset } = outer;
 
-	if (!readsAll(inner)) {
+	if (preset !== NO_PRESET) {
+		basePreset = outer.read.get('preset');
+
+		for (const key of preset.matchers.keys()) {
+			read.delete(key);
+		}
+	}
+
+	if (!preset.complete || !readsAll(inner)) {
 		for (const key of read.keys()) {
 			overridable.add(key);
 		}
@@ -657,7 +628,7 @@ const mergeCallProps = (
 		read,
 		spreads: joinSpreads(outer.spreads, inner.spreads),
 		overridable,
-		basePreset: outer.basePreset
+		basePreset
 	};
 };
 
@@ -736,28 +707,6 @@ const readPassedKeys = (
 	return passed;
 };
 
-// The preset values a call applies: those of the preset it names, over a slot
-// call's outer one, which it replaces only for the variants it sets. One that
-// can't be read in full leaves the pair unread too.
-const readCallPreset = (
-	{ read, basePreset }: CallProps,
-	options: CallOptions,
-	ctx: StyledContext
-): PresetValues => {
-	const preset = readPresetMatchers(read.get('preset'), options, ctx);
-
-	if (basePreset === undefined || preset === UNKNOWN_PRESET) {
-		return preset;
-	}
-
-	const base = readPresetMatchers(basePreset, options, ctx);
-
-	return {
-		matchers: new Map([...base.matchers, ...preset.matchers]),
-		complete: base.complete && preset.complete
-	};
-};
-
 // The matchers a call applies: its defaults, refined by the props it passes.
 // Later matchers win: a call site's props over its preset's values, and those
 // over the config's `defaultVariants` or the `optional` variants it leaves
@@ -775,7 +724,27 @@ const buildCallMatchers = (
 		known = read;
 	}
 
-	const preset = readCallPreset(props, options, ctx);
+	const own = readPresetMatchers(read.get('preset'), options, ctx);
+	const base = readPresetMatchers(props.basePreset, options, ctx);
+	// Without the preset it can't read or what it spreads, a call's props
+	// are all read.
+	let unreadPreset: Node | undefined;
+	let preset = own;
+	let readPreset = own;
+
+	// A slot call's own preset is applied over its outer call's, which it
+	// still applies when its own can't be read.
+	if (own === UNKNOWN_PRESET) {
+		unreadPreset = read.get('preset');
+		readPreset = base;
+	} else if (base !== NO_PRESET) {
+		preset = {
+			matchers: new Map([...base.matchers, ...own.matchers]),
+			complete: base.complete && own.complete
+		};
+		readPreset = preset;
+	}
+
 	const propMatchers = readPropMatchers(read, ctx);
 	const unreadProps = readUnreadProps(read, propMatchers, ctx);
 	const matchers = new Map([
@@ -791,17 +760,6 @@ const buildCallMatchers = (
 	// A prop a spread may replace takes its value or the spread's
 	for (const key of overridable) {
 		matchers.delete(key);
-	}
-
-	// Without the preset it can't read or what it spreads, a call's props
-	// are all read.
-	let unreadPreset: Node | undefined;
-	let readPreset = preset;
-
-	// A slot call then still applies its outer call's preset.
-	if (preset === UNKNOWN_PRESET) {
-		unreadPreset = read.get('preset');
-		readPreset = readPresetMatchers(props.basePreset, options, ctx);
 	}
 
 	return {
@@ -1107,67 +1065,6 @@ const withInherited = (
 	inherited: new Set(parents.flatMap(getAllEntries))
 });
 
-// The parents of a call through a `createSV()` factory, its factory's `base`
-// below them when none of them sets one, as in `sv()`. A parent that can't be
-// read may set one, so the factory's is then left out.
-const withFactoryBase = (
-	call: CallExpression,
-	config: ObjectExpression,
-	parents: ReadonlyArray<InternalStyles>,
-	ctx: StyledContext
-): ReadonlyArray<InternalStyles> => {
-	if (parents.length === 0 || parents.some((styles) => styles.setsBase)) {
-		return parents;
-	}
-
-	const factoryBase = getFactoryBaseStyles(call, config, ctx);
-
-	if (factoryBase === null) {
-		return parents;
-	}
-
-	return [factoryBase, ...parents];
-};
-
-// The classes of a call extending another component, read with the slots,
-// groups and presets its parent gives it.
-const getExtendedStyles = (
-	call: CallExpression,
-	config: ObjectExpression,
-	extend: Node,
-	args: ReadonlyArray<Expression | SpreadElement>,
-	ctx: StyledContext
-): CallStyles =>
-	getOrCreate(callStylesCache, call, () => {
-		visitingCalls.add(call);
-
-		const parent = resolveVariantFnStyles(extend, ctx);
-		visitingCalls.delete(call);
-
-		let inherited = NO_INHERITED;
-		let parents: ReadonlyArray<InternalStyles> = [];
-
-		// One that can't be read, like an import, gives nothing
-		if (parent !== null) {
-			inherited = {
-				slots: parent.slotNames,
-				groups: parent.groupSlots,
-				presets: parent.presets
-			};
-			parents = [parent];
-		}
-
-		return withInherited(
-			withFactoryBase(call, config, parents, ctx),
-			buildStyles(
-				getConfigProperties(config, ctx.sourceCode),
-				args,
-				ctx.sourceCode,
-				inherited
-			)
-		);
-	});
-
 /**
  * The classes a config's own call applies, its inherited ones included: those
  * of the components it extends, and the `base` of the `createSV()` factory it
@@ -1182,8 +1079,37 @@ export const getCallStyles = (
 	const properties = getConfigProperties(config, ctx.sourceCode);
 	const extend = properties.get('extend');
 
+	// A call extending another component is read with the slots, groups and
+	// presets its parent gives it. One that can't be read, like an import,
+	// gives nothing.
 	if (extend !== undefined && isDefinedValue(extend, ctx.sourceCode)) {
-		return getExtendedStyles(call, config, extend, args, ctx);
+		return getOrCreate(callStylesCache, call, () => {
+			visitingCalls.add(call);
+
+			const parent = resolveVariantFnStyles(extend, ctx);
+			visitingCalls.delete(call);
+
+			if (parent === null) {
+				return withInherited(
+					[],
+					buildStyles(properties, args, ctx.sourceCode)
+				);
+			}
+
+			const own = buildStyles(properties, args, ctx.sourceCode, parent);
+
+			// The factory's `base` goes below a parent that sets none, as in
+			// `sv()`
+			if (!parent.setsBase) {
+				const factoryBase = getFactoryBaseStyles(call, config, ctx);
+
+				if (factoryBase !== null) {
+					return withInherited([factoryBase, parent], own);
+				}
+			}
+
+			return withInherited([parent], own);
+		});
 	}
 
 	// The call's own classes, memoized on the call node so a config referenced

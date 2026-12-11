@@ -53,6 +53,10 @@ type ExportDeclaration = TypeNode & { declaration: TypeNode | null };
 // Whether each prop an object type declares has a type including `boolean`.
 type BooleanProps = Map<string, boolean>;
 
+// The same-file type declarations names are looked up in, and the names on
+// the way to the one being read, so a type naming itself reads as none.
+type TypeLookup = { declarations: ReadonlyArray<TypeNode>; seen: Set<string> };
+
 // The props each `defineProps<…>()` call declares, read once per call: a
 // single-file component's props are asked for from several places.
 const typedPropsByCall = new WeakMap<
@@ -181,13 +185,9 @@ const inheritProps = (props: BooleanProps, added: BooleanProps) => {
 
 // The props of the same-file interfaces and type alias named `name`: every
 // declaration of an interface merges into one, its own members over those of
-// the interfaces it extends. `seen` holds the names on the way, so a type
-// naming itself reads as none.
-const readNamedProps = (
-	name: string,
-	declarations: ReadonlyArray<TypeNode>,
-	seen: Set<string>
-): BooleanProps => {
+// the interfaces it extends.
+const readNamedProps = (name: string, lookup: TypeLookup): BooleanProps => {
+	const { declarations, seen } = lookup;
 	const props: BooleanProps = new Map();
 
 	if (seen.has(name)) {
@@ -209,7 +209,7 @@ const readNamedProps = (
 				if (expression.name !== undefined) {
 					joinProps(
 						inherited,
-						readNamedProps(expression.name, declarations, seen)
+						readNamedProps(expression.name, lookup)
 					);
 				}
 			}
@@ -217,10 +217,7 @@ const readNamedProps = (
 			isTypeAliasDeclaration(declaration) &&
 			declaration.id.name === name
 		) {
-			joinProps(
-				props,
-				readTypeProps(declaration.typeAnnotation, declarations, seen)
-			);
+			joinProps(props, readTypeProps(declaration.typeAnnotation, lookup));
 		}
 	}
 
@@ -233,13 +230,12 @@ const readNamedProps = (
 // The props of every one of `types`, joined as an intersection's are.
 const readJoinedProps = (
 	types: ReadonlyArray<TypeNode>,
-	declarations: ReadonlyArray<TypeNode>,
-	seen: Set<string>
+	lookup: TypeLookup
 ): BooleanProps => {
 	const props: BooleanProps = new Map();
 
 	for (const type of types) {
-		joinProps(props, readTypeProps(type, declarations, seen));
+		joinProps(props, readTypeProps(type, lookup));
 	}
 
 	return props;
@@ -248,24 +244,20 @@ const readJoinedProps = (
 // The props of an object type: written inline, an intersection of object
 // types, or a same-file interface or type alias it names. None for anything
 // else.
-const readTypeProps = (
-	node: TypeNode,
-	declarations: ReadonlyArray<TypeNode>,
-	seen: Set<string>
-): BooleanProps => {
+const readTypeProps = (node: TypeNode, lookup: TypeLookup): BooleanProps => {
 	if (isTypeLiteral(node)) {
 		return readMembers(node.members);
 	}
 
 	if (isIntersectionType(node)) {
-		return readJoinedProps(node.types, declarations, seen);
+		return readJoinedProps(node.types, lookup);
 	}
 
 	if (!isTypeReference(node) || node.typeName.name === undefined) {
 		return new Map();
 	}
 
-	return readNamedProps(node.typeName.name, declarations, seen);
+	return readNamedProps(node.typeName.name, lookup);
 };
 
 /**
@@ -286,9 +278,8 @@ export const readTypedProps = (
 			return new Map();
 		}
 
-		return readJoinedProps(
-			call.typeArguments.params,
-			getTopLevelTypes(program),
-			new Set()
-		);
+		return readJoinedProps(call.typeArguments.params, {
+			declarations: getTopLevelTypes(program),
+			seen: new Set()
+		});
 	});

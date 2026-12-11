@@ -27,8 +27,7 @@ import {
 	type RuntimeVariantState,
 	type RuntimeVariantValue,
 	type VariantCache,
-	type VariantData,
-	type VariantValueIds
+	type VariantData
 } from './types.ts';
 
 type MergeClassProp = (
@@ -90,8 +89,7 @@ type ResolvePreset = (
 type CompiledRunContext = {
 	cache: VariantCache;
 	cacheReturn: CacheReturn;
-	defaults: readonly RuntimeDefaultVariant[];
-	valueIds: readonly VariantValueIds[];
+	variants: readonly VariantData[];
 	tables: readonly FragmentTable[];
 	merge: MergeClassProp;
 	postProcess: ProcessCacheValue;
@@ -375,17 +373,12 @@ const createVariantPlan = (
 	variant: VariantData,
 	planTables: FragmentTable[]
 ): VariantPlan => {
-	const { slotEntries, targetKeys, groups, compounds } = config;
+	const { slotEntries, compounds } = config;
 
 	const slotTables = getSlotFragmentTables(
 		slotEntries,
 		values(variant.values).map((value) =>
-			applyValueToSlotClasses(
-				value,
-				targetKeys,
-				groups,
-				`Variant "${variant.key}"`
-			)
+			applyValueToSlotClasses(value, config, `Variant "${variant.key}"`)
 		)
 	);
 
@@ -699,10 +692,10 @@ const getRunSource = (config: CompiledConfig, plan: RunPlan) => {
 	);
 
 	plan.variants.forEach(({ data }, index) => {
-		locals.push(`const ids${index} = valueIds[${index}];`);
+		locals.push(`const ids${index} = vd[${index}].valueIds;`);
 
 		if (typeof data.defaultValue === 'function') {
-			locals.push(`const d${index} = d[${index}];`);
+			locals.push(`const d${index} = vd[${index}].defaultValue;`);
 		}
 	});
 
@@ -718,7 +711,7 @@ const getRunSource = (config: CompiledConfig, plan: RunPlan) => {
 
 	return [
 		'"use strict";',
-		'const { cache, cacheReturn, defaults: d, valueIds, tables: t, merge, postProcess: pp, resolvePreset, withPreset, missingVariant, invalidValue, hasOwn } = ctx;',
+		'const { cache, cacheReturn, variants: vd, tables: t, merge, postProcess: pp, resolvePreset, withPreset, missingVariant, invalidValue, hasOwn } = ctx;',
 		...locals,
 		'return (p) => {',
 		presetSource,
@@ -910,8 +903,7 @@ export const createRun = (config: CompiledConfig, plan: RunPlan): RunFn => {
 	const context: CompiledRunContext = {
 		cache: config.cache,
 		cacheReturn: config.cacheReturn,
-		defaults: config.variantData.map(({ defaultValue }) => defaultValue),
-		valueIds: config.variantData.map(({ valueIds }) => valueIds),
+		variants: config.variantData,
 		tables: plan.tables,
 		merge: (raw, classProp) => mergeClassProp(config, raw, classProp),
 		postProcess: (value) => applyPostProcess(config.postProcess, value),

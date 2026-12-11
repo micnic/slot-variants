@@ -1,6 +1,5 @@
 import { cn, type ClassValue } from '../cn.ts';
 import {
-	type CacheReturn,
 	type CompiledCompound,
 	type CompiledConfig,
 	type CompiledGroups,
@@ -26,10 +25,7 @@ import {
 
 type RuntimeVariantConfigValue = ConfigClassValue | NormalizedVariantValues;
 
-type CacheState = {
-	cache: VariantCache;
-	cacheReturn: CacheReturn;
-};
+type SlotTargets = Pick<CompiledConfig, 'targetKeys' | 'groups'>;
 
 type ApplySlotClasses = (slotClasses: SlotClasses) => void;
 
@@ -67,7 +63,7 @@ const createCache = (cacheSize: number) => {
 
 			return value;
 		}
-	} satisfies CacheState;
+	} satisfies Pick<CompiledConfig, 'cache' | 'cacheReturn'>;
 };
 
 /**
@@ -156,28 +152,6 @@ export const getOwnOrThrow = <T>(
 	return value;
 };
 
-const seedPresetMatchers = (
-	matchers: Map<string, CompoundMatcher>,
-	presets: RuntimePresets,
-	preset: string | undefined
-) => {
-	if (preset === undefined) {
-		return;
-	}
-
-	const presetValues = getOwnOrThrow(
-		presets,
-		preset,
-		`Compound matcher references unknown preset "${preset}"`
-	);
-
-	for (const [variant, value] of entries(presetValues)) {
-		if (value !== undefined) {
-			matchers.set(variant, new Set([`${value}`]));
-		}
-	}
-};
-
 const compileCompoundMatchers = (
 	compound: CompoundEntry,
 	normalizedVariants: NormalizedVariants,
@@ -185,7 +159,21 @@ const compileCompoundMatchers = (
 ): ReadonlyMap<string, CompoundMatcher> => {
 	const matchers = new Map<string, CompoundMatcher>();
 
-	seedPresetMatchers(matchers, presets, compound.preset);
+	const { preset } = compound;
+
+	if (preset !== undefined) {
+		const presetValues = getOwnOrThrow(
+			presets,
+			preset,
+			`Compound matcher references unknown preset "${preset}"`
+		);
+
+		for (const [variant, value] of entries(presetValues)) {
+			if (value !== undefined) {
+				matchers.set(variant, new Set([`${value}`]));
+			}
+		}
+	}
 
 	for (const [compoundKey, value] of entries(compound)) {
 		// A matcher left `undefined` is the same as an omitted one.
@@ -216,9 +204,6 @@ export const isPlainObject = <T>(
 ): value is Exclude<Extract<T, object>, readonly unknown[]> =>
 	value !== null && typeof value === 'object' && !isArray(value);
 
-const isBooleanVariantRecord = (variantValue: NormalizedVariantValues) =>
-	keys(variantValue).every((key) => key === 'true' || key === 'false');
-
 const normalizeVariantValue = (variantValue: RuntimeVariantConfigValue) => {
 	if (!isPlainObject(variantValue)) {
 		return {
@@ -233,7 +218,7 @@ const normalizeVariantValue = (variantValue: RuntimeVariantConfigValue) => {
 		result[valueKey] = value ?? '';
 	}
 
-	if (isBooleanVariantRecord(result)) {
+	if (keys(result).every((key) => key === 'true' || key === 'false')) {
 		return {
 			true: '',
 			false: '',
@@ -374,8 +359,7 @@ export const getTargetSlots = (
 
 const expandSlotTargets = (
 	targets: readonly string[],
-	groups: CompiledGroups,
-	targetKeys: ReadonlySet<string>,
+	{ targetKeys, groups }: SlotTargets,
 	label: 'Compound slot' | 'Multi slot'
 ): ReadonlySet<string> => {
 	const result = new Set<string>();
@@ -523,8 +507,7 @@ const requireCompoundClassValue = <T>(
 export const applyValueToSlotClasses =
 	(
 		value: NormalizedVariantValue,
-		targetKeys: ReadonlySet<string>,
-		groups: CompiledGroups,
+		{ targetKeys, groups }: SlotTargets,
 		label: string
 	): ApplySlotClasses =>
 	(slotClasses) => {
@@ -583,28 +566,6 @@ export const getSlotFragmentTables = (
 	);
 };
 
-/**
- * Lists the fragment a compound entry adds to each slot it changes.
- */
-const getCompoundFragments = (
-	slotEntries: readonly SlotEntry[],
-	apply: ApplySlotClasses
-) => {
-	const fragments: CompoundSlotFragment[] = [];
-	const tables = getSlotFragmentTables(slotEntries, [apply]);
-
-	tables.forEach((table, slot) => {
-		// A one-value table: joining reads its only fragment
-		const fragment = table.join('');
-
-		if (fragment !== '') {
-			fragments.push({ slot, fragment });
-		}
-	});
-
-	return fragments;
-};
-
 export const compileConfig = (config: RawConfig): CompiledConfig => {
 	const {
 		base: configBase,
@@ -635,6 +596,7 @@ export const compileConfig = (config: RawConfig): CompiledConfig => {
 		...slotKeys,
 		...resolvedGroups.keys()
 	]);
+	const slotTargets: SlotTargets = { targetKeys, groups: resolvedGroups };
 
 	const normalizedVariants = createNormalizedVariants(variants);
 	const resolvedRequiredVariants = resolveNames(
@@ -649,8 +611,7 @@ export const compileConfig = (config: RawConfig): CompiledConfig => {
 
 	const resolvedMultiSlots = expandSlotTargets(
 		resolveNames(multiSlots, [...slotKeys]),
-		resolvedGroups,
-		targetKeys,
+		slotTargets,
 		'Multi slot'
 	);
 
@@ -663,25 +624,36 @@ export const compileConfig = (config: RawConfig): CompiledConfig => {
 	assertKnownDefaultVariants(defaultVariants, normalizedVariants);
 	assertValidPresets(presets, normalizedVariants);
 
+	// Lists the fragment a compound entry adds to each slot it changes.
 	const compileCompound = (
 		compound: CompoundEntry,
 		apply: ApplySlotClasses
-	): CompiledCompound => ({
-		matchers: compileCompoundMatchers(
+	): CompiledCompound => {
+		const matchers = compileCompoundMatchers(
 			compound,
 			normalizedVariants,
 			presets
-		),
-		fragments: getCompoundFragments(slotEntries, apply)
-	});
+		);
+		const fragments: CompoundSlotFragment[] = [];
+
+		getSlotFragmentTables(slotEntries, [apply]).forEach((table, slot) => {
+			// A one-value table: joining reads its only fragment
+			const fragment = table.join('');
+
+			if (fragment !== '') {
+				fragments.push({ slot, fragment });
+			}
+		});
+
+		return { matchers, fragments };
+	};
 
 	const compiledCompoundVariants = compoundVariants.map((compound) =>
 		compileCompound(
 			compound,
 			applyValueToSlotClasses(
 				requireCompoundClassValue(compound, 'variant'),
-				targetKeys,
-				resolvedGroups,
+				slotTargets,
 				'Compound variant'
 			)
 		)
@@ -699,8 +671,7 @@ export const compileConfig = (config: RawConfig): CompiledConfig => {
 		return compileCompound(compound, (slotClasses) => {
 			const targetSlots = expandSlotTargets(
 				compound.slots,
-				resolvedGroups,
-				targetKeys,
+				slotTargets,
 				'Compound slot'
 			);
 

@@ -1,6 +1,6 @@
 import type { Rule } from 'eslint';
 import type { ArrayExpression, Node, ObjectExpression } from 'estree';
-import { type ConfigMarkers, getConfigMarkers } from './call-matching.ts';
+import { getConfigMarkers } from './call-matching.ts';
 import { isClassValueOnly } from './class-positions.ts';
 import { getKeyName } from './config-keys.ts';
 import { resolveArray, resolveStaticValue } from './const-bindings.ts';
@@ -372,27 +372,12 @@ const svEmptyConfigValueCheckers: ReadonlyMap<string, EmptyConfigChecker> =
 		['presets', checkEmptyConfigContainer]
 	]);
 
-// An empty `slots` or `variants` is what makes the object a config while it's
-// the only one of the two the config defines, so it isn't reported then. When
-// both are defined and `slots` is empty, `variants` is the one to keep:
-// removing every marker would turn the config into a class record.
-const getMarkerToKeep = (
-	{ slots, variants }: ConfigMarkers,
-	isEmpty: (key: string) => boolean
-): string | null => {
-	if (!variants) {
-		return 'slots';
-	}
-
-	if (!slots || isEmpty('slots')) {
-		return 'variants';
-	}
-
-	return null;
-};
-
-// The empty marker left unreported, if any. Only the config's own properties
-// are reported, so a marker a spread object holds is never removed.
+// The empty marker left unreported, if any. An empty `slots` or `variants` is
+// what makes the object a config while it's the only one of the two the
+// config defines, so it isn't reported then. When both are defined and
+// `slots` is empty, `variants` is the one to keep: removing every marker would
+// turn the config into a class record. Only the config's own properties are
+// reported, so a marker a spread object holds is never removed.
 const getKeptMarker = (
 	context: Rule.RuleContext,
 	config: ObjectExpression
@@ -406,12 +391,16 @@ const getKeptMarker = (
 			isEmptyContainer(resolveStaticValue(value, context.sourceCode))
 		);
 	};
-	const marker = getMarkerToKeep(
-		getConfigMarkers(config, context.sourceCode),
-		isEmpty
-	);
+	const { slots, variants } = getConfigMarkers(config, context.sourceCode);
+	let marker = 'variants';
 
-	if (marker !== null && isEmpty(marker)) {
+	if (!variants) {
+		marker = 'slots';
+	} else if (slots && !isEmpty('slots')) {
+		return null;
+	}
+
+	if (isEmpty(marker)) {
 		return marker;
 	}
 
@@ -456,6 +445,7 @@ export const checkConfigForEmptyClasses = (
 	for (const prop of config.properties) {
 		if (prop.type !== 'Property') {
 			spreadKeys = addSpreadKeys(context, spreadKeys, prop.argument);
+
 			continue;
 		}
 

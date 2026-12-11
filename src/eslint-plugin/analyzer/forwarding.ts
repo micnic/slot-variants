@@ -392,14 +392,6 @@ const isSplitPropsCall = (node: Node): node is CallExpression =>
 	node.callee.type === 'Identifier' &&
 	node.callee.name === 'splitProps';
 
-// Emits the parts `collect` gathers into a fresh class list.
-const emitCollected = (emit: PartsCallback, collect: PartsCallback) => {
-	const parts = emptyParts();
-
-	collect(parts);
-	emit(parts);
-};
-
 // The sites of an element's class attributes, with the props `read` finds
 // it passes, read only for a component's element, once one is asked for.
 const createSiteMaker = (
@@ -721,7 +713,10 @@ export const createForwardingScan = (
 		pending.push({
 			site,
 			run(emit) {
-				emitCollected(emit, collect);
+				const parts = emptyParts();
+
+				collect(parts);
+				emit(parts);
 			},
 			forwards: () => true,
 			fallsThrough
@@ -1355,29 +1350,6 @@ export const createForwardingScan = (
 		return { omits: getWholeOmits(first, rest, picks), picks: null };
 	};
 
-	// The component prop a call's preset is read from, null when it reads
-	// none. One that can't be read, or is read with a default, may set any
-	// variant the call doesn't pass itself.
-	const readPresetProp = (
-		{ passed, preset }: CallInputs,
-		component: Component,
-		matchers: Map<string, ReadonlySet<string>>
-	): string | null => {
-		if (preset === undefined) {
-			return null;
-		}
-
-		const read = readComponentProp(preset, component);
-
-		if (read === null || read.defaultValue !== null) {
-			openUnpassed(matchers, passed);
-
-			return null;
-		}
-
-		return read.prop;
-	};
-
 	// The variants a call reads from `component`'s props, setting each to the
 	// value it is forced to or the default of its prop, and opening each the
 	// call sets to something else it can't read.
@@ -1429,12 +1401,24 @@ export const createForwardingScan = (
 		component: Component,
 		classProps: ReadonlySet<string>
 	): ForwardTarget => {
-		const { passed, spreads } = part.inputs;
+		const { passed, spreads, preset } = part.inputs;
 		const matchers = new Map(part.defaultMatchers);
 		const spread = getSpreadOmits(spreads, component);
-		const presetProp = readPresetProp(part.inputs, component, matchers);
+		let presetProp: string | null = null;
+		let opensUnpassed =
+			spreads === null || (spreads.length > 0 && spread === null);
 
-		if (spreads === null || (spreads.length > 0 && spread === null)) {
+		if (preset !== undefined) {
+			const read = readComponentProp(preset, component);
+
+			if (read === null || read.defaultValue !== null) {
+				opensUnpassed = true;
+			} else {
+				presetProp = read.prop;
+			}
+		}
+
+		if (opensUnpassed) {
 			openUnpassed(matchers, passed);
 		}
 
@@ -1449,21 +1433,21 @@ export const createForwardingScan = (
 		};
 	};
 
-	// What a forwarded prop, written in `path`, is merged with at this
-	// position: the parts outside the other sides of its branch nodes. The
-	// literals inside a `cn()` list count too — `cn('p-2', className)` applies
-	// `p-2` just as a config would — and with `mergesAll` every one does, for
-	// a class merged onto the whole position. Each target is reached by the
-	// element's `classProps`.
-	const getForwardTargets = (
+	// Adds the targets a component forwards a class prop, written in `path`,
+	// into to those kept for it: the parts outside the other sides of its
+	// branch nodes. The literals inside a `cn()` list count too —
+	// `cn('p-2', className)` applies `p-2` just as a config would — and with
+	// `mergesAll` every one does, for a class merged onto the whole position.
+	// Each target is reached by the element's `classProps`.
+	const addForwarded = (
 		parts: ClassParts,
 		path: BranchPath,
 		component: Component,
 		classProps: ReadonlySet<string>,
 		mergesAll = false
-	): ForwardTarget[] => {
+	) => {
 		const { paths } = parts;
-		const styled = parts.styled
+		const targets = parts.styled
 			.filter(
 				(_part, index) =>
 					!areExclusivePaths(path, pathAt(paths.styled, index))
@@ -1476,26 +1460,14 @@ export const createForwardingScan = (
 		);
 
 		if (literals.length > 0) {
-			return [
-				...styled,
+			targets.push(
 				getForwardTarget(literalStyles(literals), component, classProps)
-			];
+			);
 		}
 
-		return styled;
-	};
-
-	// Adds the targets a component forwards a class prop into to those kept
-	// for it.
-	const addForwarded = (
-		component: Component,
-		targets: ReadonlyArray<ForwardTarget>
-	) => {
-		if (targets.length === 0) {
-			return;
+		if (targets.length > 0) {
+			getOrCreate(forwarded, component, () => []).push(...targets);
 		}
-
-		getOrCreate(forwarded, component, () => []).push(...targets);
 	};
 
 	// Every position a component forwards a class prop into is kept, as any
@@ -1511,26 +1483,12 @@ export const createForwardingScan = (
 			}
 
 			addForwarded(
+				parts,
+				pathAt(parts.paths.dynamic, index),
 				read.component,
-				getForwardTargets(
-					parts,
-					pathAt(parts.paths.dynamic, index),
-					read.component,
-					spreadReads.get(node) ?? new Set([read.prop])
-				)
+				spreadReads.get(node) ?? new Set([read.prop])
 			);
 		});
-	};
-
-	// The class a Vue component's element passes falls through to its root
-	// element, merged with every class written there.
-	const trackFallthrough = (parts: ClassParts) => {
-		const component = sourceCode.ast;
-
-		addForwarded(
-			component,
-			getForwardTargets(parts, EMPTY_PATH, component, VUE_CLASS, true)
-		);
 	};
 
 	// The names a runtime props declaration gives, in an array of names or as
@@ -1548,34 +1506,13 @@ export const createForwardingScan = (
 		return readKeyList(resolved);
 	};
 
-	// Records the props a runtime props declaration names.
-	const addDeclaredProps = (declaration: Node) => {
-		for (const name of readDeclaredNames(declaration).keys) {
-			declaredProps.add(name);
-		}
-	};
-
-	// The props a `props` option declares, as its template reads them: only
-	// those it names, with their defaults. Null when it can't be read in full,
-	// as any name the template reads may then be a prop or come from
-	// elsewhere (`data()`, `computed`, what `setup()` returns).
-	const readOptionsProps = (declaration: Node): PropsObject | null => {
-		const { keys, complete } = readDeclaredNames(declaration);
-
-		if (!complete) {
-			return null;
-		}
-
-		return {
-			...wholeProps(sourceCode.ast, readRuntimeDefaults(declaration)),
-			picked: new Set(keys)
-		};
-	};
-
 	// A Vue component's options (`defineOptions()`, `defineComponent()` or
 	// the default export): an `inheritAttrs` that isn't `true` keeps the
 	// undeclared attributes off its root element, and `props` declares the
-	// props its template reads, which may include `class`.
+	// props its template reads, which may include `class`: only those it
+	// names, with their defaults. None when it can't be read in full, as any
+	// name the template reads may then be a prop or come from elsewhere
+	// (`data()`, `computed`, what `setup()` returns).
 	const recordComponentOptions = (options: Node) => {
 		const properties = getProperties(ctx.resolve(options));
 		const inherit = properties.get('inheritAttrs');
@@ -1587,9 +1524,23 @@ export const createForwardingScan = (
 			inheritsAttrs = isLiteralTrue(value);
 		}
 
-		if (props !== undefined) {
-			addDeclaredProps(props);
-			templateProps = readOptionsProps(props);
+		if (props === undefined) {
+			return;
+		}
+
+		const { keys, complete } = readDeclaredNames(props);
+
+		for (const name of keys) {
+			declaredProps.add(name);
+		}
+
+		templateProps = null;
+
+		if (complete) {
+			templateProps = {
+				...wholeProps(sourceCode.ast, readRuntimeDefaults(props)),
+				picked: new Set(keys)
+			};
 		}
 	};
 
@@ -1609,12 +1560,14 @@ export const createForwardingScan = (
 		}
 
 		if (callee.name === 'defineProps') {
-			for (const name of readTypedProps(node, sourceCode.ast).keys()) {
-				declaredProps.add(name);
-			}
+			const names = [...readTypedProps(node, sourceCode.ast).keys()];
 
 			if (declaration !== null) {
-				addDeclaredProps(declaration);
+				names.push(...readDeclaredNames(declaration).keys);
+			}
+
+			for (const name of names) {
+				declaredProps.add(name);
 			}
 		} else if (
 			declaration !== null &&
@@ -1705,9 +1658,10 @@ export const createForwardingScan = (
 				isClassList = isClassListCall(node, ctx);
 
 				if (isClassList) {
-					emitCollected(emit, (parts) => {
-						collectCallParts(node, ctx, parts);
-					});
+					const parts = emptyParts();
+
+					collectCallParts(node, ctx, parts);
+					emit(parts);
 
 					return;
 				}
@@ -2232,7 +2186,13 @@ export const createForwardingScan = (
 						inheritsAttrs &&
 						!declaredProps.has('class')
 					) {
-						trackFallthrough(parts);
+						addForwarded(
+							parts,
+							EMPTY_PATH,
+							sourceCode.ast,
+							VUE_CLASS,
+							true
+						);
 					}
 				});
 			}

@@ -98,7 +98,8 @@ type SharedTokensTarget =
 // rewrite at all: only those inside the config object, never a `const`
 // container declared beside it that other configs may share.
 type SharedTokensScope = {
-	sourceCode: SourceCode;
+	context: Rule.RuleContext;
+	variantsMap: ReadonlyMap<string, Node>;
 	slotNames: ReadonlySet<string>;
 	getTarget: (slot: string) => SharedTokensTarget | null;
 	canEdit: (node: Node) => boolean;
@@ -112,12 +113,6 @@ type SharedTokensScope = {
 	// True where a config extending this one may add values to a variant, or
 	// let it be `null`, which a lift would then also reach.
 	extended: boolean;
-};
-
-// What a single-key compound check needs from the config's scope.
-type CompoundScope = Pick<SharedTokensScope, 'canEdit' | 'suggestOnly'> & {
-	context: Rule.RuleContext;
-	variantsMap: ReadonlyMap<string, Node>;
 };
 
 type SharedTokensFixPlan = {
@@ -283,7 +278,7 @@ const planValueRewrites = (
 	slot: string,
 	sharedTokens: ReadonlySet<string>,
 	valueEntries: ReadonlyMap<string, Node>,
-	{ sourceCode, slotNames }: SharedTokensScope
+	{ context: { sourceCode }, slotNames }: SharedTokensScope
 ): LiteralRewrite[] | null => {
 	const values: LiteralRewrite[] = [];
 
@@ -473,7 +468,7 @@ const planSlotFix = (
 	}
 
 	const targetPlan = planTargetRewrite(
-		scope.sourceCode,
+		scope.context.sourceCode,
 		target,
 		sharedTokens,
 		firstValue.quote
@@ -558,12 +553,12 @@ const collectVariantTokensByValue = (
 };
 
 const analyzeVariantSharedTokens = (
-	context: Rule.RuleContext,
 	variantKey: string,
 	coverage: VariantCoverage,
 	rawValue: Node,
 	scope: SharedTokensScope
 ) => {
+	const { context } = scope;
 	const valueEntries = getStrictProperties(
 		resolveStaticValue(rawValue, context.sourceCode)
 	);
@@ -682,7 +677,7 @@ const planSingleKeyCompoundFix = (
 	matcher: SingleMatcher,
 	variantValue: Node,
 	getRemoval: GetEntryRemoval,
-	{ context: { sourceCode }, canEdit }: CompoundScope
+	{ context: { sourceCode }, canEdit }: SharedTokensScope
 ): Rule.ReportFixer | undefined => {
 	if (!canEdit(element)) {
 		return undefined;
@@ -763,7 +758,7 @@ const checkCompoundEntryForSingleKey = (
 	element: Node,
 	kind: CompoundKind,
 	getRemoval: GetEntryRemoval,
-	scope: CompoundScope
+	scope: SharedTokensScope
 ) => {
 	const { context, variantsMap } = scope;
 	const matcher = getSingleCompoundMatcher(element, context.sourceCode);
@@ -840,7 +835,7 @@ const checkCompoundsForSingleKey = (
 	configNode: ObjectExpression,
 	config: ReadonlyMap<string, Node>,
 	kind: CompoundKind,
-	scope: CompoundScope
+	scope: SharedTokensScope
 ) => {
 	const { context } = scope;
 	const compounds = resolveArray(config.get(kind), context.sourceCode);
@@ -900,21 +895,6 @@ export const analyzeSharedTokens = (
 		inherits ||
 		extended ||
 		isDefinedValue(config.get('postProcess'), sourceCode);
-
-	const compoundScope: CompoundScope = {
-		context,
-		variantsMap,
-		canEdit,
-		suggestOnly
-	};
-
-	for (const kind of COMPOUND_KINDS) {
-		checkCompoundsForSingleKey(configNode, config, kind, compoundScope);
-	}
-
-	if (variantsMap.size === 0) {
-		return;
-	}
 
 	const baseNode = config.get('base');
 	const slotProperties = getConfigRecord(config, 'slots', sourceCode);
@@ -984,14 +964,9 @@ export const analyzeSharedTokens = (
 		return { createBaseIn: configNode };
 	};
 
-	const coverageByVariant = collectVariantCoverage(
-		config,
-		variantsMap,
-		sourceCode,
-		inheritsRequiresAll
-	);
 	const scope: SharedTokensScope = {
-		sourceCode,
+		context,
+		variantsMap,
 		slotNames,
 		getTarget,
 		canEdit,
@@ -1000,12 +975,26 @@ export const analyzeSharedTokens = (
 		extended
 	};
 
+	for (const kind of COMPOUND_KINDS) {
+		checkCompoundsForSingleKey(configNode, config, kind, scope);
+	}
+
+	if (variantsMap.size === 0) {
+		return;
+	}
+
+	const coverageByVariant = collectVariantCoverage(
+		config,
+		variantsMap,
+		sourceCode,
+		inheritsRequiresAll
+	);
+
 	for (const [variantKey, variantValue] of variantsMap) {
 		const coverage = coverageByVariant.get(variantKey);
 
 		if (coverage !== undefined) {
 			analyzeVariantSharedTokens(
-				context,
 				variantKey,
 				coverage,
 				variantValue,

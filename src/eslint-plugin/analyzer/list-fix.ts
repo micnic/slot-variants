@@ -26,10 +26,14 @@ type TemplateTokenStore = {
 
 // A list element as written: its range with any parentheses wrapping it, and
 // the tokens on either side of that.
+// Removes a range of the source unless a comment would go with it.
+type RemoveRange = (range: AST.Range) => Rule.Fix | null;
+
 type ListElement = {
 	range: AST.Range;
 	before: AST.Token | null;
 	after: AST.Token | null;
+	remove: RemoveRange;
 };
 
 // Where a line ends, at a `\n` or the `\r` of a `\r\n`, or where the list
@@ -115,27 +119,6 @@ const getListTokens = (sourceCode: SourceCode, node: Node): ListTokens => {
 	};
 };
 
-// `node` with the parentheses wrapping it, which go with it when it's removed.
-// An element of a list with others always has a comma on one side, so a `(`
-// and a `)` around it are its own.
-const getListElement = (
-	sourceCode: SourceCode,
-	tokens: ListTokens,
-	node: Node
-): ListElement => {
-	let range = sourceCode.getRange(node);
-	let before = tokens.before(node);
-	let after = tokens.after(node);
-
-	while (isToken(before, '(') && isToken(after, ')')) {
-		range = [before.range[0], after.range[1]];
-		before = tokens.before(before);
-		after = tokens.after(after);
-	}
-
-	return { range, before, after };
-};
-
 // Removes `range` unless one of `comments` would go with it.
 const removeRangeKeepingComments = (
 	fixer: Rule.RuleFixer,
@@ -155,6 +138,39 @@ const removeRangeKeepingComments = (
 	}
 
 	return fixer.removeRange(range);
+};
+
+// `node` with the parentheses wrapping it, which go with it when it's removed.
+// An element of a list with others always has a comma on one side, so a `(`
+// and a `)` around it are its own.
+const getListElement = (
+	fixer: Rule.RuleFixer,
+	sourceCode: SourceCode,
+	node: Node
+): ListElement => {
+	const tokens = getListTokens(sourceCode, node);
+	let range = sourceCode.getRange(node);
+	let before = tokens.before(node);
+	let after = tokens.after(node);
+
+	while (isToken(before, '(') && isToken(after, ')')) {
+		range = [before.range[0], after.range[1]];
+		before = tokens.before(before);
+		after = tokens.after(after);
+	}
+
+	return {
+		range,
+		before,
+		after,
+		remove: (removed) =>
+			removeRangeKeepingComments(
+				fixer,
+				sourceCode,
+				tokens.comments,
+				removed
+			)
+	};
 };
 
 // The items a list holds, skipping the holes of a sparse array.
@@ -186,13 +202,12 @@ export const removeFromList = (
 	}
 
 	const source = sourceCode.getText();
-	const tokens = getListTokens(sourceCode, node);
-	const { comments } = tokens;
 	const {
 		range: [start, end],
 		before,
-		after
-	} = getListElement(sourceCode, tokens, node);
+		after,
+		remove
+	} = getListElement(fixer, sourceCode, node);
 
 	if (isToken(after, ',')) {
 		const ownLine = startOfOwnLine(source, start);
@@ -200,10 +215,7 @@ export const removeFromList = (
 		// An own-line element takes the line break and indentation that
 		// introduce it, so the elements after it keep theirs.
 		if (ownLine !== null) {
-			return removeRangeKeepingComments(fixer, sourceCode, comments, [
-				ownLine,
-				after.range[1]
-			]);
+			return remove([ownLine, after.range[1]]);
 		}
 
 		const spacesEnd = skipSpacesAndTabs(source, after.range[1]);
@@ -212,16 +224,10 @@ export const removeFromList = (
 		// comma, takes the whitespace on both sides of it, so no space is
 		// left trailing.
 		if (LINE_OR_LIST_ENDS.has(source.charAt(spacesEnd))) {
-			return removeRangeKeepingComments(fixer, sourceCode, comments, [
-				skipSpacesAndTabsBack(source, start),
-				spacesEnd
-			]);
+			return remove([skipSpacesAndTabsBack(source, start), spacesEnd]);
 		}
 
-		return removeRangeKeepingComments(fixer, sourceCode, comments, [
-			start,
-			spacesEnd
-		]);
+		return remove([start, spacesEnd]);
 	}
 
 	/* c8 ignore next 3 -- a trailing element always has a comma before it */
@@ -231,10 +237,7 @@ export const removeFromList = (
 
 	// The last element: its own comma is the one before it, and the whitespace
 	// after that comma separates the two.
-	return removeRangeKeepingComments(fixer, sourceCode, comments, [
-		before.range[0],
-		end
-	]);
+	return remove([before.range[0], end]);
 };
 
 // Removes the only item of a list: with the comma trailing it, as nothing is
@@ -245,12 +248,11 @@ export const removeSoleItem = (
 	sourceCode: SourceCode,
 	node: Node
 ): Rule.Fix | null => {
-	const tokens = getListTokens(sourceCode, node);
-	const { comments } = tokens;
 	const {
 		range: [start, end],
-		after
-	} = getListElement(sourceCode, tokens, node);
+		after,
+		remove
+	} = getListElement(fixer, sourceCode, node);
 	const removeStart = startOfOwnLine(sourceCode.getText(), start) ?? start;
 	let removeEnd = end;
 
@@ -258,10 +260,7 @@ export const removeSoleItem = (
 		[, removeEnd] = after.range;
 	}
 
-	return removeRangeKeepingComments(fixer, sourceCode, comments, [
-		removeStart,
-		removeEnd
-	]);
+	return remove([removeStart, removeEnd]);
 };
 
 export const makeListFix =

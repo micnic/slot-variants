@@ -48,6 +48,18 @@ type BaseSource =
 			container: ObjectExpression;
 	  };
 
+// The call whose base style is checked, as a fix of it reads it: the config,
+// its `slots` object, if inline, and the object a moved `base` goes into, or
+// null when the classes become a leading argument instead.
+type BaseStyleSite = {
+	sourceCode: SourceCode;
+	call: CallExpression;
+	configNode: ObjectExpression;
+	argCount: number;
+	slotsObj: ObjectExpression | null;
+	insertInto: ObjectExpression | null;
+};
+
 /**
  * Every recognized sv()/createSV() config key, in the project's canonical
  * declaration order (the order documented in the README's config table),
@@ -259,11 +271,8 @@ const getSlotsObject = (
 // moved one or join it, or one declared outside the config, which other
 // configs may share.
 const touchesUnsafeSlots = (
-	sourceCode: SourceCode,
-	configNode: ObjectExpression,
-	slotsObj: ObjectExpression | null,
-	source: BaseSource,
-	insertInto: ObjectExpression | null
+	{ sourceCode, configNode, slotsObj, insertInto }: BaseStyleSite,
+	source: BaseSource
 ): boolean => {
 	if (slotsObj === null) {
 		return false;
@@ -356,8 +365,7 @@ const insertAsFirstPropertyFix = (
 // would delete a comment.
 const removeBaseSourceFix = (
 	fixer: Rule.RuleFixer,
-	sourceCode: SourceCode,
-	configNode: ObjectExpression,
+	{ sourceCode, configNode }: BaseStyleSite,
 	source: BaseSource
 ): Rule.Fix | null => {
 	if (source.style === 'separateArg') {
@@ -382,24 +390,16 @@ const removeBaseSourceFix = (
 	return removeSoleItem(fixer, sourceCode, source.node);
 };
 
-// `insertInto` is the object that receives the `base` property, or null when
-// the classes become a leading argument instead. No fix is made when moving
-// the base would delete a comment.
+// No fix is made when moving the base would delete a comment.
 const buildBaseStyleFix = (
-	sourceCode: SourceCode,
-	configNode: ObjectExpression,
-	source: BaseSource,
-	insertInto: ObjectExpression | null
+	site: BaseStyleSite,
+	source: BaseSource
 ): Rule.ReportFixer => {
+	const { sourceCode, configNode, insertInto } = site;
 	const valueText = sourceCode.getText(source.value);
 
 	return (fixer) => {
-		const removal = removeBaseSourceFix(
-			fixer,
-			sourceCode,
-			configNode,
-			source
-		);
+		const removal = removeBaseSourceFix(fixer, site, source);
 
 		if (removal === null) {
 			return null;
@@ -427,11 +427,11 @@ const buildBaseStyleFix = (
 // Whether the config is written as the call's last argument itself, not
 // wrapped in parentheses: an argument list edit next to a wrapped config
 // lands inside them, forming a comma expression or splitting the pair.
-const isBareLastArgument = (
-	sourceCode: SourceCode,
-	call: CallExpression,
-	configNode: ObjectExpression
-): boolean => {
+const isBareLastArgument = ({
+	sourceCode,
+	call,
+	configNode
+}: BaseStyleSite): boolean => {
 	if (!isLastArgument(call, configNode)) {
 		return false;
 	}
@@ -446,9 +446,8 @@ const isBareLastArgument = (
 // wrapped in parentheses: removing it up to the config would otherwise leave
 // its opening parenthesis behind.
 const isBareLeadingArgument = (
-	sourceCode: SourceCode,
-	arg: Expression | SpreadElement,
-	configNode: ObjectExpression
+	{ sourceCode, configNode }: BaseStyleSite,
+	arg: Expression | SpreadElement
 ): boolean => {
 	const [, argEnd] = sourceCode.getRange(arg);
 	const [configStart] = sourceCode.getRange(configNode);
@@ -461,10 +460,7 @@ const isBareLeadingArgument = (
 // Whether the single detected base source can be rewritten into `target`
 // without risking a silent loss of classes or an edit at the wrong place.
 const canFixBaseStyle = (
-	sourceCode: SourceCode,
-	call: CallExpression,
-	configNode: ObjectExpression,
-	argCount: number,
+	site: BaseStyleSite,
 	source: BaseSource,
 	target: BaseStyle
 ): boolean => {
@@ -474,7 +470,7 @@ const canFixBaseStyle = (
 
 	// Several leading class arguments can't be folded into one base value
 	// without dropping the extras, and merging them isn't attempted.
-	if (source.style === 'separateArg' && argCount > 1) {
+	if (source.style === 'separateArg' && site.argCount > 1) {
 		return false;
 	}
 
@@ -486,13 +482,13 @@ const canFixBaseStyle = (
 	// which is only safe when the config literal really is that last argument —
 	// it can also be a hoisted `const` declared elsewhere in the file, in which
 	// case those ranges would rewrite unrelated code.
-	if (!isBareLastArgument(sourceCode, call, configNode)) {
+	if (!isBareLastArgument(site)) {
 		return false;
 	}
 
 	return (
 		source.style !== 'separateArg' ||
-		isBareLeadingArgument(sourceCode, source.node, configNode)
+		isBareLeadingArgument(site, source.node)
 	);
 };
 
@@ -533,6 +529,14 @@ const checkBaseStyle = (
 
 	let fix: Rule.ReportFixer | undefined;
 	const [onlySource] = sources;
+	const site: BaseStyleSite = {
+		sourceCode: context.sourceCode,
+		call,
+		configNode,
+		argCount: match.args.length,
+		slotsObj,
+		insertInto
+	};
 
 	if (
 		sources.length === 1 &&
@@ -543,28 +547,10 @@ const checkBaseStyle = (
 		// leading argument or a `slots.base`.
 		!inheritsBase &&
 		!hasSpreadProperty(configNode) &&
-		canFixBaseStyle(
-			context.sourceCode,
-			call,
-			configNode,
-			match.args.length,
-			onlySource,
-			baseStyle
-		) &&
-		!touchesUnsafeSlots(
-			context.sourceCode,
-			configNode,
-			slotsObj,
-			onlySource,
-			insertInto
-		)
+		canFixBaseStyle(site, onlySource, baseStyle) &&
+		!touchesUnsafeSlots(site, onlySource)
 	) {
-		fix = buildBaseStyleFix(
-			context.sourceCode,
-			configNode,
-			onlySource,
-			insertInto
-		);
+		fix = buildBaseStyleFix(site, onlySource);
 	}
 
 	for (const source of mismatched) {

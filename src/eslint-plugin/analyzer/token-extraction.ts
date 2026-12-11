@@ -48,15 +48,6 @@ type TokenExtractionContext = {
 	sourceCode: SourceCode;
 };
 
-// Where the tokens of a class string land, and what they render under.
-type TokenSink = Pick<TokenExtractionContext, 'slot' | 'source' | 'entries'>;
-
-// What a branch condition is added to, and the source it's read from.
-type ConditionContext = Pick<TokenExtractionContext, 'source' | 'sourceCode'>;
-
-// A token sink that also reads the literals' source text.
-type LiteralSink = TokenSink & Pick<TokenExtractionContext, 'sourceCode'>;
-
 export type NodeVisitor = (node: Node) => void;
 
 /**
@@ -135,7 +126,7 @@ const getTokenRange = (
 export const pushTokensFromText = (
 	text: string,
 	offsets: TokenOffsets,
-	{ slot, source, entries }: TokenSink
+	{ slot, source, entries }: TokenExtractionContext
 ) => {
 	for (const match of text.matchAll(CLASS_TOKEN)) {
 		const token = match[0];
@@ -152,7 +143,7 @@ const pushLiteralTokens = (
 	raw: string,
 	cooked: string,
 	range: AST.Range,
-	sink: TokenSink
+	sink: TokenExtractionContext
 ) => {
 	if (hasEscape(raw)) {
 		pushTokensFromText(cooked, range, sink);
@@ -171,7 +162,10 @@ const pushLiteralTokens = (
 // `\n` and would shift every offset after one. Exported for `no-restyle`,
 // which reads the literal classes of a template whose substitutions aren't
 // static, so no other extraction covers them.
-export const pushQuasiTokens = (node: TemplateLiteral, sink: LiteralSink) => {
+export const pushQuasiTokens = (
+	node: TemplateLiteral,
+	sink: TokenExtractionContext
+) => {
 	const { sourceCode } = sink;
 
 	for (const quasi of node.quasis) {
@@ -203,7 +197,7 @@ export const createBaseContext = (
 const pushStringLiteralTokens = (
 	node: Node,
 	text: string,
-	sink: LiteralSink
+	sink: TokenExtractionContext
 ) => {
 	const { sourceCode } = sink;
 
@@ -272,7 +266,7 @@ export const readBranchCondition = (
 // `cond`. A literal condition adds no matcher: null for the branch it never
 // renders.
 const withCondition = (
-	context: ConditionContext,
+	context: TokenExtractionContext,
 	test: Node,
 	truthy = true
 ): VariantMatchers | null => {
@@ -316,7 +310,7 @@ const extractUnderCondition = (
 // (runtime) value is truthy — so a multi-token key like `'px-2 py-1'`
 // contributes each of its tokens. String-literal keys are tokenized like any
 // class string; identifier/numeric keys are a single, space-free token.
-const pushRecordKeyTokens = (prop: Property, sink: LiteralSink) => {
+const pushRecordKeyTokens = (prop: Property, sink: TokenExtractionContext) => {
 	const { slot, source, entries, sourceCode } = sink;
 	const { key } = prop;
 
