@@ -64,9 +64,9 @@ type KeyValue<K> = K extends 'true'
 
 type SlotKey<S extends MaybeSlots> = 'base' | StringKeyof<S>;
 
-type Groups<S extends MaybeSlots> = Record<string, readonly SlotKey<S>[]>;
-
-export type MaybeGroups<S extends MaybeSlots> = Groups<S> | undefined;
+export type MaybeGroups<S extends MaybeSlots> =
+	| Record<string, readonly SlotKey<S>[]>
+	| undefined;
 
 type SlotTarget<S extends MaybeSlots, G extends MaybeGroups<S>> =
 	| SlotKey<S>
@@ -332,21 +332,11 @@ type DefaultVariantFn<
 	K extends StringKeyof<V>
 > = (props: VariantArgs<V, P, R>) => VariantPropType<V[K]> | undefined;
 
-type DefaultVariantValue<
-	V extends AnyVariants,
-	P extends MaybePresets<V>,
-	R extends RequiredVariants<V>,
-	K extends StringKeyof<V>
-> = VariantPropType<V[K]> | DefaultVariantFn<V, P, R, K> | undefined;
-
 export type RuntimeClassValue = SlotValue<Slots, undefined, ClassValue>;
 
-type Presets<V extends AnyVariants> = Record<
-	string,
-	Partial<VariantPropsInternal<V>>
->;
-
-export type MaybePresets<V extends AnyVariants> = Presets<V> | undefined;
+export type MaybePresets<V extends AnyVariants> =
+	| Record<string, Partial<VariantPropsInternal<V>>>
+	| undefined;
 
 type PresetNameCollision<V extends AnyVariants, P> = {
 	[
@@ -475,9 +465,10 @@ type DefaultVariants<
 	P extends MaybePresets<V>,
 	R extends RequiredVariants<V>
 > = {
-	[
-		K in Exclude<StringKeyof<V>, RequiredVariantKeys<V, R>>
-	]?: DefaultVariantValue<V, P, R, K>;
+	[K in Exclude<StringKeyof<V>, RequiredVariantKeys<V, R>>]?:
+		| VariantPropType<V[K]>
+		| DefaultVariantFn<V, P, R, K>
+		| undefined;
 };
 
 // A default for a required variant, typed as the reason it's rejected: while
@@ -527,9 +518,9 @@ type EmptyComponentTypes = {
 // ancestors' own configs, each once and in merge order, then its own.
 type ComponentLayers = readonly ComponentTypes[];
 
-type ExtendTarget = AnyFn & { readonly [componentTypes]: ComponentLayers };
-
-export type ExtendInput = ExtendTarget;
+export type ExtendInput = AnyFn & {
+	readonly [componentTypes]: ComponentLayers;
+};
 
 type MergedKeys<A, B> = StringKeyof<A> | StringKeyof<B>;
 
@@ -583,12 +574,6 @@ type MergeSlotRecords<A, B> = {
 	[K in keyof SlotRecordOf<A> | keyof SlotRecordOf<B>]: ConfigClassValue;
 };
 
-type MergeVariantValues<A, B> = MergeRecords<
-	VariantRecordOf<A>,
-	VariantRecordOf<B>,
-	'variant'
->;
-
 // Keys on one side keep their value; keys on both are merged as variant
 // values, or as preset values with the own ones that hold a value winning.
 type MergeRecords<A, B, T extends 'variant' | 'preset'> = {
@@ -609,7 +594,11 @@ type MergeVariants<A, B> = MergeDefined<
 	{
 		[K in MergedKeys<A, B>]: K extends keyof A
 			? K extends keyof B
-				? MergeVariantValues<A[K], B[K]>
+				? MergeRecords<
+						VariantRecordOf<A[K]>,
+						VariantRecordOf<B[K]>,
+						'variant'
+					>
 				: A[K]
 			: K extends keyof B
 				? B[K]
