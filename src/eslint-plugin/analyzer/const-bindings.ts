@@ -207,18 +207,13 @@ export const findInLookupScope = <T>(
 };
 
 // Whether a definition the TypeScript parser records declares no value of its
-// own: a type alias, interface or type parameter, a function overload
-// signature, or a namespace, which only adds members to what it merges with.
-// Read as strings, as ESLint's own types list none of these kinds.
+// own: a type alias, interface or type parameter, or a function overload
+// signature. Read as strings, as ESLint's own types list none of these kinds.
 const isTypeOnlyDef = (def: Scope.Definition): boolean => {
 	const kind: string = def.type;
 	const nodeType: string = def.node.type;
 
-	return (
-		kind === 'Type' ||
-		kind === 'TSModuleName' ||
-		nodeType === 'TSDeclareFunction'
-	);
+	return kind === 'Type' || nodeType === 'TSDeclareFunction';
 };
 
 // The one value definition `name` resolves to, with the scope it's declared

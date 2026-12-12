@@ -250,9 +250,9 @@ export const CROSS_FILE_INVALID = onPage('page.tsx', [
 // oxlint tester can't be given.
 export const TS_CROSS_FILE_VALID = onPage('page.tsx', [
 	{
-		// A module's own export declared through a binding pattern, or as a
-		// TypeScript value, shadows `export *` too.
-		code: `import { Button, Badge, Card, Tag } from './ui/shadowing-declarations.ts';\n<><Button className="p-4" /><Badge className="px-4" /><Card className="p-4" /><Tag className="p-4" /></>;`,
+		// A module's own export declared through a binding pattern shadows
+		// `export *` too.
+		code: `import { Button, Badge } from './ui/shadowing-declarations.ts';\n<><Button className="p-4" /><Badge className="px-4" /></>;`,
 		languageOptions: { parser: tsParser }
 	},
 	{
@@ -271,9 +271,9 @@ export const TS_CROSS_FILE_INVALID = onPage('page.tsx', [
 	},
 	{
 		// A type-only or erased export leaves the value to `export *`.
-		code: `import { Chip, Pill, Ghost, Phantom, Shade, Mist } from './ui/shadowing-declarations.ts';\n<><Chip className="p-4" /><Pill className="p-4" /><Ghost className="p-4" /><Phantom className="p-4" /><Shade className="p-4" /><Mist className="p-4" /></>;`,
+		code: `import { Chip, Pill, Shade, Mist } from './ui/shadowing-declarations.ts';\n<><Chip className="p-4" /><Pill className="p-4" /><Shade className="p-4" /><Mist className="p-4" /></>;`,
 		languageOptions: { parser: tsParser },
-		errors: repeat(restyle('p-4', 'p-2'), 6)
+		errors: repeat(restyle('p-4', 'p-2'), 4)
 	}
 ]);
 

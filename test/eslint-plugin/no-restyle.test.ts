@@ -716,8 +716,7 @@ t.test('no-restyle reuses the scan of a module linted earlier', async (t) => {
 		'a file missing from disk lints without errors'
 	);
 });
-// A type, an overload signature or a namespace sharing a name declares no
-// other value, so the name still resolves to its one value definition.
+// A type or an overload signature sharing a name declares no other value, so the name still resolves to its one value definition.
 t.test('no-restyle reads a name a type also declares', (t) => {
 	const tsxTester = new RuleTester({
 		languageOptions: {
@@ -746,11 +745,6 @@ t.test('no-restyle reads a name a type also declares', (t) => {
 				},
 				{
 					code: `${IMPORT}${button}function Over(props: Other): null;\nfunction Over({ className }: Props) { return <b className={button({ class: className })} />; }\n<Over className="p-4" />;`,
-					filename: 'test.tsx',
-					errors: [conflict]
-				},
-				{
-					code: `${IMPORT}${button}function Merged({ className }: Props) { return <b className={button({ class: className })} />; }\nnamespace Merged { export type Size = string; }\n<Merged className="p-4" />;`,
 					filename: 'test.tsx',
 					errors: [conflict]
 				}

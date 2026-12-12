@@ -36,72 +36,21 @@ type ExportTable = {
 
 type AddTarget = (name: string, target: ExportTarget) => void;
 
-// A TypeScript `namespace` and the block holding its statements, which only a
-// `declare module 'x';` (erased anyway) goes without.
-type NamespaceDeclaration = {
-	type: string;
-	body: { body: ReadonlyArray<Node> };
-};
-
-// TypeScript declarations that name only a type, which leave a value of the
-// same name to an `export *`.
-const TYPE_ONLY_DECLARATIONS: ReadonlySet<string> = new Set([
-	'TSInterfaceDeclaration',
-	'TSTypeAliasDeclaration'
-]);
-
 // A TypeScript export of a type alone (`export type { A }`), which the
 // compiled module doesn't hold.
 const isTypeOnlyExport = (node: Node | ExportSpecifier): boolean =>
 	'exportKind' in node && node.exportKind === 'type';
 
-const isNamespaceDeclaration = (
-	node: Node
-): node is Node & NamespaceDeclaration => {
-	const type: string = node.type;
-
-	return type === 'TSModuleDeclaration';
-};
-
-// A declaration the compiled module holds no value for: a type, anything
-// `declare`d or a `const enum`, and a namespace of only those.
-const isErasedDeclaration = (node: Node): boolean => {
-	const type: string = node.type;
-
-	if (TYPE_ONLY_DECLARATIONS.has(type)) {
-		return true;
-	}
-
-	if ('declare' in node && node.declare === true) {
-		return true;
-	}
-
-	if (type === 'TSEnumDeclaration') {
-		return 'const' in node && node.const === true;
-	}
-
-	if (!isNamespaceDeclaration(node)) {
-		return false;
-	}
-
-	return node.body.body.every(isErasedStatement);
-};
-
-// A namespace statement the compiled namespace holds nothing for.
-const isErasedStatement = (node: Node): boolean => {
-	if (node.type !== 'ExportNamedDeclaration') {
-		return isErasedDeclaration(node);
-	}
-
-	return !node.declaration || isErasedDeclaration(node.declaration);
-};
+// A `declare`d declaration, which the compiled module holds no value for.
+const isDeclaredOnly = (node: Node): boolean =>
+	'declare' in node && node.declare === true;
 
 const collectFromDeclaration = (
 	declaration: Node | null | undefined,
 	add: AddTarget,
 	sourceCode: SourceCode
 ) => {
-	if (!declaration || isErasedDeclaration(declaration)) {
+	if (!declaration || isDeclaredOnly(declaration)) {
 		return;
 	}
 
@@ -118,8 +67,8 @@ const collectFromDeclaration = (
 		return;
 	}
 
-	// A function, a class, or a TypeScript `enum` or `namespace`: a value name
-	// of the module's own, which shadows any `export *` of it.
+	// A function or a class: a value name of the module's own, which shadows
+	// any `export *` of it.
 	if ('id' in declaration && declaration.id?.type === 'Identifier') {
 		addLocal(declaration.id.name);
 	}

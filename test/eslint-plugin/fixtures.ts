@@ -93,24 +93,14 @@ writeFixture(
 	`
 );
 
-// Own exports declared through binding patterns and TypeScript values shadow
-// `export *` too; type-only and erased ones don't.
+// Own exports declared through binding patterns shadow `export *` too;
+// type-only and erased ones don't.
 writeFixture(
 	'ui/shadowing-declarations.ts',
 	`export const { Button, ...rest } = lib;
 	export const [, Badge = 1, ...others] = list;
-	export enum Card { A }
-	export namespace Tag { export const x = 1; }
 	export declare function Chip(): void;
 	export type Pill = string;
-	export const enum Ghost { A }
-	export namespace Phantom {
-		type T = 1;
-		export interface I {}
-		export { T };
-		namespace Inner {}
-		declare const y: number;
-	}
 	export type { Shade } from './padded.tsx';
 	export { type Mist } from './padded.tsx';
 
@@ -125,7 +115,7 @@ writeFixture(
 	'ui/padded.tsx',
 	`${IMPORT}const padded = sv({ base: 'p-2', variants: {} });
 
-	${['Card', 'Tag', 'Chip', 'Pill', 'Ghost', 'Phantom', 'Shade', 'Mist']
+	${['Chip', 'Pill', 'Shade', 'Mist']
 		.map(
 			(name) =>
 				`export function ${name}({ className }) {
