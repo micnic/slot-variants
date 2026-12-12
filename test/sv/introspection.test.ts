@@ -560,7 +560,7 @@ t.test('getMaxEntries matches the README four-variant example', (t) => {
 	t.end();
 });
 
-t.test('getMaxEntries keeps the unset state for a static default', (t) => {
+t.test('getMaxEntries keeps the unset state for a default', (t) => {
 	const button = sv('btn', {
 		variants: {
 			size: { sm: 'text-sm', md: 'text-base', lg: 'text-lg' },
@@ -584,24 +584,6 @@ t.test('getMaxEntries keeps the unset state for a static default', (t) => {
 		button.getMaxEntries(),
 		'every reachable combination fits the count'
 	);
-
-	t.end();
-});
-
-t.test('getMaxEntries keeps the unset state for a function default', (t) => {
-	const button = sv('btn', {
-		variants: {
-			size: { sm: 'text-sm', md: 'text-base', lg: 'text-lg' },
-			intent: { primary: 'bg-blue-500', danger: 'bg-red-500' }
-		},
-		defaultVariants: {
-			size: (props) => (props.intent === 'danger' ? 'lg' : undefined)
-		},
-		introspection: true
-	});
-
-	// function default may return undefined: size still 3 + 1
-	t.equal(button.getMaxEntries(), 12, '(3 + 1) * (2 + 1)');
 
 	t.end();
 });

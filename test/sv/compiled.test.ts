@@ -189,12 +189,7 @@ t.test('variants named after object members resolve like any other', (t) => {
 	t.equal(
 		sv('btn', { variants, defaultVariants: { toString: 'b' } })(),
 		'btn ts-b',
-		'a static default applies'
-	);
-	t.equal(
-		sv('btn', { variants, defaultVariants: { toString: () => 'a' } })(),
-		'btn ts-a',
-		'a function default applies'
+		'a default applies'
 	);
 
 	const preset = sv('btn', {
@@ -261,34 +256,6 @@ t.test('missing required variants are reported in listed order', (t) => {
 		{ message: 'Missing required variant: "color"' },
 		'first listed required variant is reported'
 	);
-
-	t.end();
-});
-
-t.test('function defaults run once per call', (t) => {
-	let calls = 0;
-
-	const button = sv('btn', {
-		variants: {
-			size: { sm: 'text-sm', lg: 'text-lg' },
-			tone: { soft: 'soft', loud: 'loud' }
-		},
-		defaultVariants: {
-			tone: ({ size }) => {
-				calls++;
-
-				if (size === 'lg') {
-					return 'loud';
-				}
-
-				return 'soft';
-			}
-		}
-	});
-
-	t.equal(button({ size: 'lg' }), 'btn text-lg loud', 'default uses props');
-	t.equal(button({ size: 'sm' }), 'btn text-sm soft', 'default re-evaluated');
-	t.equal(calls, 2, 'one evaluation per call');
 
 	t.end();
 });

@@ -157,23 +157,7 @@ compoundVariants: [
 ]
 ```
 
-### 10. Use Function-Based Default Variants for Dynamic Defaults
-
-A default can be a function of the other variant values:
-
-```typescript
-defaultVariants: {
-  size: 'sm',
-  intent: (props) => {
-    if (props.size === 'lg') return 'danger';
-    return 'primary';
-  }
-}
-```
-
-The function receives the call's props (including preset values), not other defaults. Prefer static defaults when possible.
-
-### 11. Use Post-Processing with tailwind-merge
+### 10. Use Post-Processing with tailwind-merge
 
 For Tailwind projects, pass `postProcess` to resolve class conflicts:
 
@@ -192,11 +176,11 @@ import { twMerge } from 'tailwind-merge';
 const customSV = createSV({ cacheSize: 512, postProcess: twMerge });
 ```
 
-### 12. Leverage Caching for Performance
+### 11. Leverage Caching for Performance
 
 Results are cached automatically (default 256 entries). Leave `cacheSize` alone unless a component has more variant combinations than that — `getMaxEntries()` (with `introspection: true`) reports the count. `cacheSize: 0` disables caching.
 
-### 13. Use Presets for Reusable Variant Combinations
+### 12. Use Presets for Reusable Variant Combinations
 
 ```typescript
 const button = sv('btn', {
@@ -209,7 +193,7 @@ button({ preset: 'cta' }); // applies size: 'lg', intent: 'primary'
 
 A preset name must not match a variant name.
 
-### 14. Pass `null` to Explicitly Opt Out of a Defaulted Variant
+### 13. Pass `null` to Explicitly Opt Out of a Defaulted Variant
 
 `undefined` (an omitted prop) falls back to `defaultVariants`/`preset`; `null` skips that resolution entirely, so no classes for that variant are applied:
 
@@ -218,7 +202,7 @@ button({ size: undefined }); // falls back to the default/preset size
 button({ size: null });      // no size classes at all, default and preset skipped
 ```
 
-### 15. Use Introspection for Single Source of Truth
+### 14. Use Introspection for Single Source of Truth
 
 Set `introspection: true` to expose configuration and cache members on the returned function (off by default): `base` (merged base classes), `variantKeys`, `variants`, `slotKeys`, `slots`, `groupKeys`, `groups`, `defaultVariants`, `requiredVariants`, `multiSlots`, `presetKeys`, `presets`, `compoundVariants`, `compoundSlots`, `getVariantValues(key)`, `splitProps(props)`, `explain(props)`, `getMaxEntries()`, `getCacheSize()`, and `clearCache()`. `splitProps(props)` returns `[variantProps, restProps]`, so the rest can be forwarded to an element. `explain(props)` reports where each class of that call comes from (variant values and their source, then per slot: base, variant, compound and `class` classes, the result before/after `postProcess`, and the classes it dropped) — use it to debug a missing or unexpected class.
 
@@ -301,7 +285,7 @@ The table lists the options in the canonical key order enforced by the opt-in `s
 | `presets`          | `Record<string, Partial<Props>>`     | Named preset combinations                                                                   |
 | `compoundSlots`    | `CompoundSlot[]`                     | Multi-slot conditional classes                                                              |
 | `compoundVariants` | `CompoundVariant[]`                  | Conditional class combinations                                                              |
-| `defaultVariants`  | `Record<string, Value>`              | Static or function-based defaults                                                           |
+| `defaultVariants`  | `Record<string, Value>`              | Default value per variant                                                                   |
 | `requiredVariants` | `string[] \| boolean`                | Mandatory variant names; `true` makes every variant required, `false` none                  |
 | `cacheSize`        | `number`                             | Maximum number of cached results (default: `256`); `0` or a negative value disables caching |
 | `introspection`    | `boolean`                            | Expose introspection and cache methods (default: `false`)                                   |

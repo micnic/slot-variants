@@ -79,7 +79,7 @@ t.test('explain reports where each variant value came from', (t) => {
 		defaultVariants: {
 			rounded: false,
 			shadow: 'md',
-			outline: ({ intent }) => intent === 'danger'
+			outline: true
 		},
 		introspection: true
 	});
@@ -100,7 +100,7 @@ t.test('explain reports where each variant value came from', (t) => {
 			shadow: { value: undefined, from: 'unset' },
 			outline: { value: true, from: 'default' }
 		},
-		'prop, preset, static and function defaults, unset and null'
+		'prop, preset, default, unset and null'
 	);
 
 	t.end();

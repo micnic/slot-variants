@@ -282,30 +282,6 @@ button({ size: undefined }); // 'btn text-base rounded-md' — falls back to def
 button({ size: null });      // 'btn rounded-md' (no size classes at all)
 ```
 
-Default variants can also be functions that receive the call's props (including any [preset](#presets) values) and return a value. Return `undefined` to skip the variant:
-
-```typescript
-const button = sv('btn', {
-  variants: {
-    size: {
-      sm: 'text-sm',
-      lg: 'text-lg'
-    },
-    intent: {
-      primary: 'bg-blue-500',
-      danger: 'bg-red-500'
-    }
-  },
-  defaultVariants: {
-    size: 'sm',
-    intent: (props) => (props.size === 'lg' ? 'danger' : 'primary')
-  }
-});
-
-button();               // 'btn text-sm bg-blue-500'
-button({ size: 'lg' }); // 'btn text-lg bg-red-500'
-```
-
 ### Compound Variants
 
 Apply additional classes when multiple variant conditions are met simultaneously:
@@ -1103,7 +1079,7 @@ Options are listed in the order enforced by the opt-in [`sv-config-style`](#slot
 | `presets`          | `Record<string, Partial<VariantProps>>`                                 | Named combinations of variant values selectable via `preset` prop                                                                                        |
 | `compoundSlots`    | `Array`                                                                 | Classes applied to multiple slots based on variant conditions                                                                                            |
 | `compoundVariants` | `Array`                                                                 | Additional classes applied when multiple variant conditions match                                                                                        |
-| `defaultVariants`  | `Object`                                                                | Default values for variants (static values or functions)                                                                                                 |
+| `defaultVariants`  | `Object`                                                                | Default values for variants                                                                                                                              |
 | `requiredVariants` | `string[] \| boolean`                                                   | Variant names that must be provided at call time; `true` makes every variant required, `false` none                                                      |
 | `cacheSize`        | `number`                                                                | Maximum number of cached results (default: `256`); `0` or a negative value disables caching                                                              |
 | `introspection`    | `boolean`                                                               | When `true`, exposes variant/slot/preset introspection and cache methods on the returned function (default: `false`)                                     |

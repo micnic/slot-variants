@@ -21,7 +21,6 @@ import {
 	type PostProcess,
 	type RunFn,
 	type RuntimeClassValue,
-	type RuntimeDefaultVariant,
 	type RuntimePresets,
 	type RuntimeProps,
 	type RuntimeVariantState,
@@ -74,13 +73,7 @@ export type RunPlan = {
 	compounds: readonly (readonly CompoundSlotFragment[])[];
 	required: readonly RequiredVariantPlan[];
 	hasPresets: boolean;
-	presetDefaults: boolean;
 };
-
-type GetDefaultProps = () => RuntimeVariantState;
-
-// The props themselves, or a getter when they need the preset's values.
-type DefaultProps = RuntimeVariantState | GetDefaultProps;
 
 type ResolvePreset = (
 	presetName: string | undefined
@@ -94,7 +87,6 @@ type CompiledRunContext = {
 	merge: MergeClassProp;
 	postProcess: ProcessCacheValue;
 	resolvePreset: ResolvePreset;
-	withPreset: typeof withPresetValues;
 	missingVariant: typeof createMissingVariantError;
 	invalidValue: typeof createInvalidValueError;
 	hasOwn: typeof hasOwn;
@@ -146,57 +138,10 @@ export const readVariantState = <T>(
 	return state[variant.key];
 };
 
-/**
- * The props a function default receives: the passed props, with the preset's
- * values filled in where they leave a variant `undefined`, so a preset reads
- * the same as passing its values.
- */
-const withPresetValues = (
-	props: RuntimeVariantState,
-	presetValues: ResolvedVariantState
-) => {
-	const result: RuntimeVariantState = { ...presetValues };
-
-	// Copying the preset first and overlaying the props is the fastest way
-	// found; an `undefined` prop still shows up when the preset leaves it out.
-	for (const key of keys(props)) {
-		const value = props[key];
-
-		if (value !== undefined || !hasOwn(result, key)) {
-			result[key] = value;
-		}
-	}
-
-	return result;
-};
-
-/**
- * Gets the props function defaults receive. Only a preset that has to be
- * filled in needs a getter, which does so once a function default runs.
- */
-const createDefaultProps = (
-	plan: RunPlan,
-	props: RuntimeVariantState,
-	presetValues: ResolvedVariantState | undefined
-): DefaultProps => {
-	if (!plan.presetDefaults || presetValues === undefined) {
-		return props;
-	}
-
-	let defaultProps: RuntimeVariantState | undefined;
-
-	return () => {
-		defaultProps ??= withPresetValues(props, presetValues);
-
-		return defaultProps;
-	};
-};
-
 const resolveVariantValue = (
 	variant: VariantData,
 	props: RuntimeVariantState,
-	presetValues: ResolvedVariantState | undefined,
-	defaultProps: DefaultProps
+	presetValues: ResolvedVariantState | undefined
 ) => {
 	const propValue = readVariantState(props, variant);
 
@@ -217,18 +162,7 @@ const resolveVariantValue = (
 		}
 	}
 
-	const { defaultValue } = variant;
-
-	// Check for function default value, to evaluate it with the current props.
-	if (typeof defaultValue === 'function') {
-		if (typeof defaultProps === 'function') {
-			return defaultValue(defaultProps());
-		}
-
-		return defaultValue(defaultProps);
-	}
-
-	return defaultValue;
+	return variant.defaultValue;
 };
 
 // Reads one slot's class from a variant function result.
@@ -414,7 +348,6 @@ const createVariantPlan = (
 export const createRunPlan = (config: CompiledConfig): RunPlan => {
 	const { slotEntries, variantData, compounds, requiredVariants } = config;
 	const tables: FragmentTable[] = [];
-	const hasPresets = keys(config.presets).length > 0;
 
 	return {
 		slots: slotEntries.map(([key, value]) => ({
@@ -431,13 +364,7 @@ export const createRunPlan = (config: CompiledConfig): RunPlan => {
 			key,
 			index: variantData.findIndex((variant) => variant.key === key)
 		})),
-		hasPresets,
-		// Only a function default reads the preset's values as props
-		presetDefaults:
-			hasPresets &&
-			variantData.some(
-				({ defaultValue }) => typeof defaultValue === 'function'
-			)
+		hasPresets: keys(config.presets).length > 0
 	};
 };
 
@@ -455,17 +382,9 @@ const getValueCases = (valueKey: string) => {
 	return `${cases} case ${value}:`;
 };
 
-const getDefaultSource = (
-	defaultValue: RuntimeDefaultVariant,
-	index: number,
-	defaultProps: string
-) => {
+const getDefaultSource = (defaultValue: RuntimeVariantValue) => {
 	if (typeof defaultValue === 'string') {
 		return JSON.stringify(defaultValue);
-	}
-
-	if (typeof defaultValue === 'function') {
-		return `d${index}(${defaultProps})`;
 	}
 
 	// Numbers and booleans print as literals of the same value
@@ -502,15 +421,8 @@ const getVariantSource = (
 	}
 
 	if (defaultValue !== undefined) {
-		let defaultProps = 'p';
-
-		// Built by the first function default to run, then shared
-		if (plan.presetDefaults) {
-			defaultProps = '(dp ??= withPreset(p, pv))';
-		}
-
 		fallbacks.push(
-			`if (${value} === undefined) ${value} = ${getDefaultSource(defaultValue, index, defaultProps)};`
+			`if (${value} === undefined) ${value} = ${getDefaultSource(defaultValue)};`
 		);
 	}
 
@@ -691,12 +603,8 @@ const getRunSource = (config: CompiledConfig, plan: RunPlan) => {
 		(_table, index) => `const t${index} = t[${index}];`
 	);
 
-	plan.variants.forEach(({ data }, index) => {
+	plan.variants.forEach((_variant, index) => {
 		locals.push(`const ids${index} = vd[${index}].valueIds;`);
-
-		if (typeof data.defaultValue === 'function') {
-			locals.push(`const d${index} = vd[${index}].defaultValue;`);
-		}
 	});
 
 	// Without presets no variant reads `pv`, and only a passed `preset` needs
@@ -705,13 +613,11 @@ const getRunSource = (config: CompiledConfig, plan: RunPlan) => {
 
 	if (!plan.hasPresets) {
 		presetSource = 'if (p.preset !== undefined) resolvePreset(p.preset);';
-	} else if (plan.presetDefaults) {
-		presetSource += ' let dp; if (pv === undefined) dp = p;';
 	}
 
 	return [
 		'"use strict";',
-		'const { cache, cacheReturn, variants: vd, tables: t, merge, postProcess: pp, resolvePreset, withPreset, missingVariant, invalidValue, hasOwn } = ctx;',
+		'const { cache, cacheReturn, variants: vd, tables: t, merge, postProcess: pp, resolvePreset, missingVariant, invalidValue, hasOwn } = ctx;',
 		...locals,
 		'return (p) => {',
 		presetSource,
@@ -751,14 +657,8 @@ export const resolveVariants = (
 	props: RuntimeProps,
 	presetValues: ResolvedVariantState | undefined
 ): ResolvedVariant[] => {
-	const defaultProps = createDefaultProps(plan, props, presetValues);
 	const resolved = plan.variants.map((variant) => {
-		const value = resolveVariantValue(
-			variant.data,
-			props,
-			presetValues,
-			defaultProps
-		);
+		const value = resolveVariantValue(variant.data, props, presetValues);
 
 		let id = variant.undefinedId;
 
@@ -909,7 +809,6 @@ export const createRun = (config: CompiledConfig, plan: RunPlan): RunFn => {
 		postProcess: (value) => applyPostProcess(config.postProcess, value),
 		resolvePreset: (presetName) =>
 			resolvePresetValues(config.presets, presetName),
-		withPreset: withPresetValues,
 		missingVariant: createMissingVariantError,
 		invalidValue: createInvalidValueError,
 		hasOwn

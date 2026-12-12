@@ -14,7 +14,6 @@ import './sv/create-sv.test.ts';
 import './sv/default-variants.test.ts';
 import './sv/explain.test.ts';
 import './sv/extend.test.ts';
-import './sv/function-defaults.test.ts';
 import './sv/groups.test.ts';
 import './sv/introspection.test.ts';
 import './sv/multi-slots.test.ts';

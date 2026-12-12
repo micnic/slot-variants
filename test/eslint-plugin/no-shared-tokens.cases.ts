@@ -38,18 +38,14 @@ export const NO_SHARED_TOKENS_VALID = [
 			},
 			defaultVariants: { size: undefined }
 		});`,
-	// Dynamic/function defaults may return undefined, so they do
-	// not prove a value branch always renders.
+	// A dynamic default may evaluate to undefined, so it does not prove a
+	// value branch always renders.
 	IMPORT +
 		`sv({
 			variants: {
-				size: { sm: 'rounded text-sm', lg: 'rounded text-lg' },
-				intent: { primary: 'font-bold text-blue', danger: 'font-bold text-red' }
+				size: { sm: 'rounded text-sm', lg: 'rounded text-lg' }
 			},
-			defaultVariants: {
-				size: getDefaultSize(),
-				intent: () => 'primary'
-			}
+			defaultVariants: { size: getDefaultSize() }
 		});`,
 	// Token in only some values, not all.
 	IMPORT +

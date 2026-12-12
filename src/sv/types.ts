@@ -133,10 +133,7 @@ export type VariantCache = Map<number, CacheEntry>;
 
 export type CacheReturn = (cacheKey: number, value: CacheEntry) => CacheEntry;
 
-export type RuntimeDefaultVariant =
-	| RuntimeVariantValue
-	| ((props: RuntimeVariantState) => RuntimeVariantValue | undefined)
-	| undefined;
+export type RuntimeDefaultVariant = RuntimeVariantValue | undefined;
 
 export type SlotClasses = Record<string, ConfigClassValue[]>;
 
@@ -323,15 +320,6 @@ type MultiSlotFnProps<
 > &
 	EitherClassProp<ClassValue, true>;
 
-// A function default reads the call's variant props, with a passed preset's
-// values filled in where the props leave a variant unset.
-type DefaultVariantFn<
-	V extends AnyVariants,
-	P extends MaybePresets<V>,
-	R extends RequiredVariants<V>,
-	K extends StringKeyof<V>
-> = (props: VariantArgs<V, P, R>) => VariantPropType<V[K]> | undefined;
-
 export type RuntimeClassValue = SlotValue<Slots, undefined, ClassValue>;
 
 export type MaybePresets<V extends AnyVariants> =
@@ -460,14 +448,9 @@ type RequiredVariantKeys<
 		? R[number] & StringKeyof<V>
 		: never;
 
-type DefaultVariants<
-	V extends AnyVariants,
-	P extends MaybePresets<V>,
-	R extends RequiredVariants<V>
-> = {
+type DefaultVariants<V extends AnyVariants, R extends RequiredVariants<V>> = {
 	[K in Exclude<StringKeyof<V>, RequiredVariantKeys<V, R>>]?:
 		| VariantPropType<V[K]>
-		| DefaultVariantFn<V, P, R, K>
 		| undefined;
 };
 
@@ -769,11 +752,7 @@ export type Config<
 		| undefined;
 	/** Variant values used when the caller doesn't pass one. */
 	defaultVariants?:
-		| (DefaultVariants<
-				ExtendedVariants<E, S, G, V>,
-				ExtendedPresets<E, S, G, V, P>,
-				R
-		  > &
+		| (DefaultVariants<ExtendedVariants<E, S, G, V>, R> &
 				RequiredDefaultCollision<ExtendedVariants<E, S, G, V>, R> &
 				DefinedDefaults<D>)
 		| undefined;
@@ -907,7 +886,7 @@ type IntrospectionValues<
 	/** Names of all declared groups. */
 	groupKeys: KeysOrEmpty<G>;
 	/** The `defaultVariants` config passed in, as-is. */
-	defaultVariants: DefaultVariants<V, P, R>;
+	defaultVariants: DefaultVariants<V, R>;
 	/** Names of the variants the caller must always provide. */
 	requiredVariants: RequiredVariantKeys<V, R>[];
 	/** Slots exposed as functions, with groups expanded to their slots. */

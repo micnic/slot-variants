@@ -289,8 +289,7 @@ const createNormalizedVariants = (
  * Also counts the distinct combinations a call can produce, which is the most
  * entries the cache can ever hold. That count drops the unset state only for a
  * required variant, which can never be left unset. A default doesn't drop it:
- * passing `null` skips the default, and a function default may return
- * `undefined`.
+ * passing `null` skips the default.
  */
 const createVariantData = (
 	normalizedVariants: NormalizedVariants,
@@ -409,7 +408,7 @@ const assertKnownDefaultVariants = (
 			`Default variant "${variant}" is not defined in variants`
 		);
 
-		if (value === undefined || typeof value === 'function') {
+		if (value === undefined) {
 			continue;
 		}
 
