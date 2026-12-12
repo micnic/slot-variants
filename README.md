@@ -229,6 +229,20 @@ button({ loading: true, disabled: false });
 // 'btn animate-spin pointer-events-none'
 ```
 
+An omitted boolean variant is unset, not `false`: it applies neither its `true` nor its `false` classes, and compound entries matching `false` don't apply. Set `false` as its default to treat an omitted prop as `false`:
+
+```typescript
+const button = sv('btn', {
+  variants: {
+    disabled: { true: 'opacity-50', false: 'cursor-pointer' }
+  },
+  compoundVariants: [{ disabled: false, class: 'hover:scale-105' }]
+});
+
+button({ disabled: false }); // 'btn cursor-pointer hover:scale-105'
+button();                    // 'btn'
+```
+
 ### Numeric Variant Keys
 
 Variant keys can be numbers:
@@ -1614,3 +1628,5 @@ module.exports = {
     defaultVariants: { size: 'sm' }
   });
 ```
+
+Unlike tailwind-variants, an omitted boolean variant isn't treated as `false` — add a `false` default where you rely on that (see [Boolean Variants](#boolean-variants)).

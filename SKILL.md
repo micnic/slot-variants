@@ -56,6 +56,8 @@ button({ disabled: true });
 
 Shorthand is a class value only. To target slots, put the slot object under a `true` key: `highlighted: { true: { base: 'ring-2', header: 'bg-blue-100' } }`.
 
+An omitted boolean variant is unset, not `false` (unlike tailwind-variants): neither its `false` classes nor compound entries matching `false` apply. Add `defaultVariants: { disabled: false }` where an omitted prop must act as `false`.
+
 ### 3. Use Required Variants for Mandatory Props
 
 List a variant in `requiredVariants: ['intent']` to make it mandatory — `button()` throws when it is missing.
