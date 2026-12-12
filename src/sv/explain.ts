@@ -1,3 +1,4 @@
+import { getOwn } from './compile.ts';
 import {
 	applyPostProcess,
 	buildRaw,
@@ -174,7 +175,7 @@ export const createExplain =
 				base,
 				variants: slotVariants,
 				compounds,
-				class: classBySlot[key] ?? '',
+				class: getOwn(classBySlot, key) ?? '',
 				raw: slotRaw,
 				result: slotResult,
 				dropped: getDroppedClasses(slotRaw, slotResult)

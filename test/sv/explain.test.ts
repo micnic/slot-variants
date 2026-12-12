@@ -283,6 +283,26 @@ t.test('explain handles a slot-object class without slots', (t) => {
 	t.end();
 });
 
+t.test('explain gives no class to slots named after object members', (t) => {
+	const card = sv('border', {
+		slots: {
+			toString: 'ts',
+			constructor: 'ctor'
+		},
+		introspection: true
+	});
+
+	const { slots } = card.explain({
+		// @ts-expect-error - the inherited `constructor` is checked
+		class: { base: 'shadow' }
+	});
+
+	t.equal(slots.toString.class, '', 'toString slot has no class');
+	t.equal(slots.constructor.class, '', 'constructor slot has no class');
+
+	t.end();
+});
+
 t.test('explain lists tokens dropped by postProcess', (t) => {
 	const keepLast = (className: string) => {
 		const byPrefix = new Map<string, string>();
