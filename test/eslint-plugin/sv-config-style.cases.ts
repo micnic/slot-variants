@@ -614,8 +614,7 @@ export const SV_CONFIG_STYLE_BASE_INVALID = [
 	},
 	{
 		// field present, target configured as slotsBase, slots already exists
-		// but is empty: reports and fixes, inserting base as the first (and
-		// only) property of the empty slots object.
+		// but is empty: reported unfixed, as no-empty-classes reports it.
 		code: IMPORT + "sv({ base: 'flex', slots: {}, variants: {} });",
 		options: [{ baseStyle: 'slotsBase' }],
 		errors: [
@@ -627,7 +626,7 @@ export const SV_CONFIG_STYLE_BASE_INVALID = [
 				}
 			}
 		],
-		output: IMPORT + "sv({ slots: { base: 'flex' }, variants: {} });"
+		output: null
 	},
 	{
 		// Base value is a static array (not a plain string): exercises the

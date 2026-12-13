@@ -87,12 +87,8 @@ export type SharedTokensCall = {
 type BaseInsertion = { insertBefore: Node; text: string };
 
 // Where a slot's lifted tokens go: the `base`/`slots[slot]` literal it already
-// has, the `base` left `undefined` they replace, or the config object a `base`
-// property has to be created in.
-type SharedTokensTarget =
-	| { node: Node }
-	| { fillBase: Node }
-	| { createBaseIn: ObjectExpression };
+// has, or the config object a `base` property has to be created in.
+type SharedTokensTarget = { node: Node } | { createBaseIn: ObjectExpression };
 
 // Where a variant's shared tokens can be lifted to, and which nodes a fix may
 // rewrite at all: only those inside the config object, never a `const`
@@ -334,14 +330,6 @@ const planTargetRewrite = (
 	sharedTokens: ReadonlySet<string>,
 	quote: string
 ): SharedTokensFixPlan['target'] | null => {
-	if ('fillBase' in target) {
-		return {
-			node: target.fillBase,
-			nextText: [...sharedTokens].join(' '),
-			quote
-		};
-	}
-
 	if ('createBaseIn' in target) {
 		return planBaseCreation(
 			sourceCode,
@@ -932,8 +920,8 @@ export const analyzeSharedTokens = (
 			return toTarget(slotNode);
 		}
 
-		// A `base` left `undefined` or `null` sets no classes, so it's filled
-		// below like a missing one.
+		// A `base` left `undefined` or `null` sets no classes, so the tokens
+		// go to the base classes written elsewhere.
 		if (baseNode && !isUnsetBase(baseNode)) {
 			return toTarget(baseNode);
 		}
@@ -950,17 +938,14 @@ export const analyzeSharedTokens = (
 			return { node: unwrapExpression(leadingArg) };
 		}
 
-		// Created inside the config, so not checked by `canEdit` later.
-		if (!isStrictConfig || !canCreateBase) {
+		// Created inside the config, so not checked by `canEdit` later. A
+		// `base` left unset is left as written, unfixed.
+		if (!isStrictConfig || !canCreateBase || baseNode) {
 			return null;
 		}
 
 		// A config with no `base` yet: the tokens still belong there, so the
-		// property is filled or created rather than the finding left unfixed.
-		if (baseNode) {
-			return { fillBase: baseNode };
-		}
-
+		// property is created rather than the finding left unfixed.
 		return { createBaseIn: configNode };
 	};
 

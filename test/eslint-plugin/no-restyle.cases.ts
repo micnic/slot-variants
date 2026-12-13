@@ -2079,6 +2079,12 @@ right({ class: 'p-4' });`,
 });
 
 export const RESTYLE_SVELTE_INVALID = [
+	// Markup written before the script reads its consts once they're set.
+	{
+		code: `<div class={cn(a, 'p-4')}>a</div>\n<script>import { sv, cn } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst a = card();</script>`,
+		filename: 'a.svelte',
+		errors: [restyle('p-4', 'p-2')]
+	},
 	// A `$derived.by` getter with a block body is read through its `return`.
 	{
 		code: `<script>import { sv, cn } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst lazy = $derived.by(() => {\n\treturn card();\n});</script>\n<div class={cn(lazy, 'p-4')}>a</div>`,
@@ -2125,22 +2131,23 @@ export const RESTYLE_SVELTE_INVALID = [
 ];
 
 export const RESTYLE_VUE_INVALID = [
+	// A template written before the script reads its consts once they're set.
+	{
+		code: `<template><div :class="cn(a, 'p-4')">a</div></template>\n<script setup>import { sv, cn } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst a = card();</script>`,
+		filename: 'a.vue',
+		errors: [restyle('p-4', 'p-2')]
+	},
 	// A `computed` read off Vue's namespace import.
 	{
 		code: `<script setup>import * as Vue from 'vue';\nimport { sv, cn } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst a = Vue.computed(() => card());</script>\n<template><div :class="cn(a, 'p-4')">a</div></template>`,
 		filename: 'a.vue',
 		errors: [restyle('p-4', 'p-2')]
 	},
-	// A `computed` getter is read with a block body too, and out of the
-	// object a writable `computed` takes, as a method or not.
+	// A `computed` getter is read with a block body too.
 	{
-		code: `<script setup>import { computed } from 'vue';\nimport { sv, cn } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst a = computed(() => {\n\treturn card();\n});\nconst b = computed({ get: () => card(), set() {} });\nconst c = computed({ get() {\n\treturn card();\n} });</script>\n<template><div :class="cn(a, 'p-4')">a</div><div :class="cn(b, 'p-6')">b</div><div :class="cn(c, 'p-8')">c</div></template>`,
+		code: `<script setup>import { computed } from 'vue';\nimport { sv, cn } from 'slot-variants';\nconst card = sv({ base: 'p-2', variants: {} });\nconst a = computed(() => {\n\treturn card();\n});</script>\n<template><div :class="cn(a, 'p-4')">a</div></template>`,
 		filename: 'a.vue',
-		errors: [
-			restyle('p-4', 'p-2'),
-			restyle('p-6', 'p-2'),
-			restyle('p-8', 'p-2')
-		]
+		errors: [restyle('p-4', 'p-2')]
 	},
 	// A `computed` result reads like the result itself in the template, and
 	// through `.value` in the script.

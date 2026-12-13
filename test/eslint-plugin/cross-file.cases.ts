@@ -117,11 +117,6 @@ export const CROSS_FILE_INVALID = onPage('page.tsx', [
 		errors: [restyle('p-4', 'p-2')]
 	},
 	{
-		// A module with no extension is read like any other.
-		code: `import { Bare } from './ui/bare';\n<Bare className="p-4" />;`,
-		errors: [restyle('p-4', 'p-2')]
-	},
-	{
 		// A component read off a namespace import, of its module or a barrel.
 		code: `import * as UI from './ui/button.tsx';\n<UI.Button className="p-4" />;`,
 		errors: [restyle('p-4', 'p-2')]

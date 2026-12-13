@@ -252,6 +252,17 @@ export const NO_CONFLICTING_DUP_VALID = [
 
 export const NO_CONFLICTING_DUP_INVALID = [
 	{
+		// A function or class field written before a const reads it once it's
+		// set.
+		code:
+			IMPORT_CN +
+			"function f() { return cn(dup); }\nclass A { x = cn(dup); }\nconst dup = 'w-1 w-1';",
+		errors: [
+			{ messageId: 'duplicateCn', data: { token: 'w-1' } },
+			{ messageId: 'duplicateCn', data: { token: 'w-1' } }
+		]
+	},
+	{
 		// An inherited group a compound slot names reaches the parent's slot,
 		// and only the config's own class is reported.
 		code:

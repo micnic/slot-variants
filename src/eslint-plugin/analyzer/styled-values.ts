@@ -546,21 +546,15 @@ const readCallProps = (
 		return NO_CALL_PROPS;
 	}
 
-	// Props that aren't an object literal are one object spread into them,
-	// kept as written, as a spread's readers follow a name themselves.
-	let spread: Node = arg;
+	const resolved = ctx.resolve(arg);
 
-	if (arg.type === 'SpreadElement') {
-		spread = arg.argument;
-	} else {
-		const resolved = ctx.resolve(arg);
-
-		if (resolved.type === 'ObjectExpression') {
-			return readObjectProps(resolved, ctx);
-		}
+	if (resolved.type === 'ObjectExpression') {
+		return readObjectProps(resolved, ctx);
 	}
 
-	return { read: EMPTY_PROPS, spreads: [spread], overridable: NO_KEYS };
+	// Props that aren't an object literal are one object spread into them,
+	// kept as written, as a spread's readers follow a name themselves.
+	return { read: EMPTY_PROPS, spreads: [arg], overridable: NO_KEYS };
 };
 
 // The spreads of two calls' props, the outer call's first; null when either
@@ -1246,16 +1240,6 @@ const getReturnedValue = (fn: Node | undefined): Node | null => {
 	return last.argument ?? null;
 };
 
-// The getter a wrapper is handed: the argument itself, or the `get` of an
-// object, as Vue's writable `computed({ get, set })` takes it.
-const getGetter = (arg: Node | undefined): Node | undefined => {
-	if (arg?.type === 'ObjectExpression') {
-		return getProperties(arg).get('get');
-	}
-
-	return arg;
-};
-
 // The import a call's callee names: its own (`useMemo`), or a member read off
 // a module object (`React.useMemo`) — a namespace import, or the default one,
 // as React's default export holds its hooks too. Null for anything else.
@@ -1319,7 +1303,7 @@ const readFrameworkCall = (
 		return null;
 	}
 
-	return getReturnedValue(getGetter(value.arguments[0]));
+	return getReturnedValue(value.arguments[0]);
 };
 
 // The value a Svelte `$derived(x)` or `$derived.by(() => x)` rune holds.

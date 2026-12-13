@@ -2,7 +2,7 @@ import type { SourceCode } from 'eslint';
 import type { Node, ObjectExpression } from 'estree';
 import { getOrCreate } from '../map-utils.ts';
 import { getKeyName } from './config-keys.ts';
-import { resolveContainer, resolveEnteredValue } from './const-bindings.ts';
+import { resolveContainer, resolveStaticValue } from './const-bindings.ts';
 import { isNullishValue } from './static-predicates.ts';
 
 export type GroupSlots = ReadonlyMap<string, ReadonlyArray<string>>;
@@ -96,7 +96,7 @@ const mergeSpreadProperties = (
 			continue;
 		}
 
-		const spread = resolveEnteredValue(prop.argument, sourceCode);
+		const spread = resolveStaticValue(prop.argument, sourceCode);
 
 		if (spread.type === 'ObjectExpression' && !stack.has(spread)) {
 			mergeSpreadProperties(spread, sourceCode, merged, stack);
@@ -118,7 +118,7 @@ export const collectSpreadKeys = (
 	keys: Set<string>,
 	stack: Set<ObjectExpression> = new Set()
 ): boolean => {
-	const obj = resolveEnteredValue(node, sourceCode);
+	const obj = resolveStaticValue(node, sourceCode);
 
 	if (obj.type !== 'ObjectExpression' || stack.has(obj)) {
 		return false;

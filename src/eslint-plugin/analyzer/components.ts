@@ -68,10 +68,6 @@ export const findWrappedComponent = (
 	}
 
 	for (const arg of node.arguments) {
-		if (arg.type === 'SpreadElement') {
-			continue;
-		}
-
 		const wrapped = findWrappedComponent(arg);
 
 		if (wrapped !== null) {

@@ -243,19 +243,14 @@ export const NO_EMPTY_CLASSES_INVALID = [
 		output: IMPORT_CN + "cn({ base: 'x' });"
 	},
 	{
-		// The parentheses around an element are removed with it.
+		// A parenthesized element is left unfixed.
 		code: IMPORT_CN + "cn('a', (''), 'b');",
-		output: IMPORT_CN + "cn('a', 'b');",
+		output: null,
 		errors: [{ messageId: 'emptyString' }]
 	},
 	{
 		code: IMPORT_CN + "cn('a', (''));",
-		output: IMPORT_CN + "cn('a');",
-		errors: [{ messageId: 'emptyString' }]
-	},
-	{
-		code: IMPORT_CN + "cn(((''  )), 'a');",
-		output: IMPORT_CN + "cn('a');",
+		output: null,
 		errors: [{ messageId: 'emptyString' }]
 	},
 	{
@@ -890,19 +885,6 @@ export const NO_EMPTY_CLASSES_INVALID = [
 		code: IMPORT_CN + "cn('flex', typeof a === 'string' ? '' : '');",
 		output: IMPORT_CN + "cn('flex');",
 		errors: [{ messageId: 'emptyString' }, { messageId: 'emptyString' }]
-	},
-	{
-		// A `super` read and a private `in` check only read values too.
-		code:
-			IMPORT_CN +
-			"class A extends B { m() { cn('flex', super.a && ''); } }",
-		output: IMPORT_CN + "class A extends B { m() { cn('flex'); } }",
-		errors: [{ messageId: 'emptyString' }]
-	},
-	{
-		code: IMPORT_CN + "class A { #x; m(o) { cn('flex', #x in o && ''); } }",
-		output: IMPORT_CN + "class A { #x; m(o) { cn('flex'); } }",
-		errors: [{ messageId: 'emptyString' }]
 	},
 	{
 		// Removing the argument would drop the condition's side effects, so

@@ -282,12 +282,17 @@ export const NO_DYNAMIC_CLASSES_VALID = [
 		"const common = { slots: { a: 'p-1' } };\nsv({ ...common, variants: { v: { x: { a: 'p-2' } } } });",
 	// A spread object's key the config overrides is never read.
 	IMPORT +
-		"const shared = { variants: { a: { x: dyn } } };\nsv({ ...shared, variants: { a: { x: 'p-1' } } });",
-	// An object that spreads itself is read once.
-	IMPORT + "const c = { ...c, variants: { v: { a: 'x' } } };\nsv(c);"
+		"const shared = { variants: { a: { x: dyn } } };\nsv({ ...shared, variants: { a: { x: 'p-1' } } });"
 ];
 
 export const NO_DYNAMIC_CLASSES_INVALID = [
+	{
+		// An object that spreads itself reads itself before it's set, so the
+		// spread can't be read.
+		code:
+			IMPORT + "const c = { ...c, variants: { v: { a: 'x' } } };\nsv(c);",
+		errors: [{ messageId: 'dynamic', column: 13 }]
+	},
 	{
 		// Under a parent that can't be read, a value with no keys is still
 		// no slot object.

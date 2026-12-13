@@ -49,8 +49,6 @@ export const isSideEffectFree = (node: Node): boolean => {
 		case 'Identifier':
 		case 'Literal':
 		case 'ThisExpression':
-		case 'Super':
-		case 'PrivateIdentifier':
 		case 'ArrowFunctionExpression':
 		case 'FunctionExpression':
 			return true;

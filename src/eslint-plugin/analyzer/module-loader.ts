@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, extname, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import type { Linter, Rule, SourceCode } from 'eslint';
 import type { Node } from 'estree';
 import { getOrCreate } from '../map-utils.ts';
@@ -123,9 +123,8 @@ const linterConstructors = new Map<string, LinterConstructor | null>();
 
 // `**/*.*` matches any file with an extension — a bare `**/*` is treated as a
 // universal pattern and matches nothing on its own — so a module without one
-// is linted under a name with one. The nested run is rooted at the module's
-// own directory,
-// since a flat config never matches a path outside its base directory and an
+// is never read. The nested run is rooted at the module's own directory, since
+// a flat config never matches a path outside its base directory and an
 // imported module can sit anywhere.
 const FILE_PATTERN = ['**/*.*'];
 
@@ -210,14 +209,7 @@ const FACTORY_READER: ExportReader<ImportedFactory> = (step) => {
 const loadLinterFrom = (base: string): LinterConstructor | null => {
 	try {
 		const required = createRequire(resolve(base, 'slot-variants.js'));
-		const loaded = required('eslint');
-
-		/* c8 ignore next 3 -- the eslint package always exports Linter */
-		if (typeof loaded?.Linter !== 'function') {
-			return null;
-		}
-
-		return loaded.Linter;
+		return required('eslint').Linter;
 	} catch {
 		return null;
 	}
@@ -496,16 +488,6 @@ const toScriptOptions = (
 	return { ...rest, parserOptions };
 };
 
-// The name a module is linted under: its path, with an extension added when
-// it has none, which only the file pattern reads.
-const toLintFilename = (path: string): string => {
-	if (extname(path) === '') {
-		return `${path}.js`;
-	}
-
-	return path;
-};
-
 const collectModule = (
 	LinterClass: LinterConstructor,
 	path: string,
@@ -538,7 +520,7 @@ const collectModule = (
 					rules: { 'slot-variants-internal/collect': 'error' }
 				}
 			],
-			toLintFilename(path)
+			path
 		);
 	} finally {
 		nestedContext = outerContext;

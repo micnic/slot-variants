@@ -12,7 +12,6 @@ import {
 	type ImportedFactory,
 	matchSvCall
 } from './call-matching.ts';
-import { getDestructuredRead } from './const-bindings.ts';
 import {
 	getModuleContext,
 	type ModuleContext,
@@ -100,24 +99,8 @@ const resolveNamespaceExportName = (
 	return getMemberKey(callee, match.ctx);
 };
 
-// The export a name destructured off a tracked namespace import binds
-// (`const { sv } = SV`), or null for any other name.
-const resolveDestructuredExportName = (
-	match: MatchContext,
-	identifier: Identifier
-): string | null => {
-	const read = getDestructuredRead(identifier, match.ctx.sourceCode);
-
-	if (read === null || !isTrackedNamespace(match, read.object)) {
-		return null;
-	}
-
-	return read.key;
-};
-
-// The export a call names, as a namespace member (`SV.sv(…)`), a named import
-// or a name destructured off a namespace, read through same-file `const`
-// aliases (`const cx = cn; cx(…)`) and type-only wrappers (`(sv as F)(…)`).
+// The export a call names, as a namespace member (`SV.sv(…)`) or a named
+// import, read through same-file `const` aliases (`const cx = cn; cx(…)`) and type-only wrappers (`(sv as F)(…)`).
 // A callee bound to a `createSV(...)` call is a pre-configured `sv()`, so it
 // names `sv` and its call sites are analyzed exactly like `sv()` calls.
 // A callee bound back to its own call (`const f = f()`) isn't read through,
@@ -141,7 +124,7 @@ const resolveExportName = (
 			exportName === undefined ||
 			!identifierResolvesToImport(match, resolved)
 		) {
-			return resolveDestructuredExportName(match, resolved);
+			return null;
 		}
 
 		return exportName;

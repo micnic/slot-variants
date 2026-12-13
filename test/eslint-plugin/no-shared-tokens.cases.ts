@@ -311,25 +311,23 @@ export const NO_SHARED_TOKENS_INVALID = [
 		errors: repeat(shared('p-2', 'size'), 2)
 	},
 	{
-		// So is a `base` left `null`.
-		code:
-			IMPORT +
-			"sv({ base: null, variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });\nsv({ base: null, slots: { base: 'x' }, variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });",
-		output:
-			IMPORT +
-			"sv({ base: 'p-2', variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });\nsv({ base: null, slots: { base: 'x p-2' }, variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });",
-		errors: repeat(shared('p-2', 'size'), 4)
-	},
-	{
-		// A `base` left `undefined` is unset: the tokens fill it, or go into
-		// `slots.base` when there is one.
+		// A `base` left `undefined` is unset: the tokens go into `slots.base`
+		// when there is one, and are left unfixed otherwise.
 		code:
 			IMPORT +
 			"sv({ base: undefined, variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });\nsv({ base: undefined, slots: { base: 'x' }, variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });",
 		output:
 			IMPORT +
-			"sv({ base: 'p-2', variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });\nsv({ base: undefined, slots: { base: 'x p-2' }, variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });",
+			"sv({ base: undefined, variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });\nsv({ base: undefined, slots: { base: 'x p-2' }, variants: { size: { sm: 'a', md: 'b' } }, requiredVariants: true });",
 		errors: repeat(shared('p-2', 'size'), 4)
+	},
+	{
+		// So is a shorthand `base` read through a `const`.
+		code:
+			IMPORT +
+			"const base = undefined;\nsv({ base, variants: { size: { sm: 'p-2 a', md: 'p-2 b' } }, requiredVariants: true });",
+		output: null,
+		errors: repeat(shared('p-2', 'size'), 2)
 	},
 	{
 		// A `defaultVariants` value read through a `const` still makes the

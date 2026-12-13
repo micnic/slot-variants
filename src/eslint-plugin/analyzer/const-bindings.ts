@@ -6,8 +6,7 @@ import type {
 	FunctionDeclaration,
 	FunctionExpression,
 	Identifier,
-	Node,
-	VariableDeclarator
+	Node
 } from 'estree';
 import { getKeyName } from './config-keys.ts';
 
@@ -26,8 +25,6 @@ type SingleBinding = {
 	def: Scope.Definition;
 };
 
-type VariableSet = Set<Scope.Variable>;
-
 // Looks a name up from a scope.
 type ScopeFinder<T> = (scope: Scope.Scope, name: string) => T | null;
 
@@ -43,6 +40,7 @@ type TemplateReference = { id: object; variable: object | null };
 // template node kinds alike.
 type ParentedNode = {
 	type: string;
+	range?: AST.Range | undefined;
 	parent?: ParentedNode | null;
 	references?: ReadonlyArray<TemplateReference>;
 };
@@ -70,13 +68,6 @@ const TRANSPARENT_WRAPPER_TYPES: ReadonlySet<string> = new Set([
 	'TSSatisfiesExpression',
 	'TSTypeAssertion'
 ]);
-
-// The variables whose values read each variable; kept per variable, as every
-// read of it asks.
-const dependentVariables = new WeakMap<
-	Scope.Variable,
-	ReadonlySet<Scope.Variable>
->();
 
 /** Whether `node` is a type-only or optional-chain wrapper of another. */
 export const isTransparentWrapper = (node: {
@@ -252,100 +243,39 @@ export const isComponentFunction = (node: {
 	node.type === 'FunctionExpression' ||
 	node.type === 'ArrowFunctionExpression';
 
-const isDeclarator = (
-	node: ParentedNode
-): node is ParentedNode & VariableDeclarator =>
-	node.type === 'VariableDeclarator';
+// Whether `node` runs later than the code around it: a function body, a class
+// field's value, or a Vue or Svelte template expression.
+const isDeferred = (node: ParentedNode): boolean =>
+	isComponentFunction(node) ||
+	node.type === 'PropertyDefinition' ||
+	node.type === 'VExpressionContainer' ||
+	node.type.startsWith('Svelte');
 
-// Adds to `readers` each variable whose initializer evaluates what's written
-// at `range`, from `node` on: one declared around it, up to the nearest
-// function, whose body runs later. Only the declarators among its ancestors
-// can hold it, so only those are read.
-const addReaders = (
-	node: ParentedNode,
-	range: AST.Range,
-	sourceCode: SourceCode,
-	readers: VariableSet
-) => {
-	let current = node.parent;
+// Whether reading a `const` at `node` may run before its `declarator` has
+// set it: the read is written before the declarator ends, and no deferred
+// code between them puts it off. Such a read throws at runtime, and following
+// it is the only way a chain of `const` reads can loop (`const a = [a]`,
+// `const a = [b]; const b = [a]`), so it's never followed.
+const isReadBeforeInit = (
+	node: Identifier,
+	declarator: Node,
+	sourceCode: SourceCode
+): boolean => {
+	const declared = sourceCode.getRange(declarator);
 
-	while (current && !isComponentFunction(current)) {
-		if (
-			isDeclarator(current) &&
-			current.init &&
-			isRangeWithin(range, sourceCode.getRange(current.init))
-		) {
-			for (const variable of sourceCode.getDeclaredVariables(current)) {
-				readers.add(variable);
-			}
+	if (sourceCode.getRange(node)[0] >= declared[1]) {
+		return false;
+	}
+
+	const read: ParentedNode = node;
+	let current = read.parent;
+
+	while (current && !isDeferred(current)) {
+		if (current.range && isRangeWithin(declared, current.range)) {
+			return true;
 		}
 
 		current = current.parent;
-	}
-};
-
-const addVariableReaders = (
-	variable: Scope.Variable,
-	sourceCode: SourceCode,
-	readers: VariableSet
-) => {
-	for (const reference of variable.references) {
-		const { identifier } = reference;
-
-		/* c8 ignore next 3 -- every parsed node has a range */
-		if (!identifier.range) {
-			continue;
-		}
-
-		addReaders(identifier, identifier.range, sourceCode, readers);
-	}
-};
-
-// The variables whose values read `variable` as they're evaluated, straight
-// (`const a = [variable]`) or through other values.
-const getDependents = (
-	variable: Scope.Variable,
-	sourceCode: SourceCode
-): ReadonlySet<Scope.Variable> => {
-	const known = dependentVariables.get(variable);
-
-	if (known) {
-		return known;
-	}
-
-	const dependents: VariableSet = new Set();
-
-	addVariableReaders(variable, sourceCode, dependents);
-
-	// A set also iterates the items added along the way.
-	for (const dependent of dependents) {
-		addVariableReaders(dependent, sourceCode, dependents);
-	}
-
-	dependentVariables.set(variable, dependents);
-
-	return dependents;
-};
-
-// Whether reading `variable` at `node` closes a cycle: `node` is written in
-// its own value (`const a = [a]`), or in a value its own reads
-// (`const a = [b]; const b = [a]`).
-const closesCycle = (
-	node: Identifier,
-	variable: Scope.Variable,
-	sourceCode: SourceCode
-): boolean => {
-	const readers: VariableSet = new Set();
-
-	addReaders(node, sourceCode.getRange(node), sourceCode, readers);
-
-	for (const reader of readers) {
-		if (
-			reader === variable ||
-			getDependents(reader, sourceCode).has(variable)
-		) {
-			return true;
-		}
 	}
 
 	return false;
@@ -418,16 +348,15 @@ export const getDestructuredRead = (
 	return null;
 };
 
-// Follows `const` bindings from `node` to the value it names. A read that
-// closes a reference cycle ends it, as following that one would never end;
-// with `entersCycle`, only from the second binding on.
-const followConstBindings = (
+// Follows `const` bindings so a hoisted constant (`const base = 'flex'`) is
+// analyzed as its value. Returns the original node when it doesn't resolve to
+// a readable const, or when the read may run before the const is set
+// (`const list = ['flex', list]`).
+export const resolveStaticValue = (
 	node: Node,
-	sourceCode: SourceCode,
-	entersCycle: boolean
+	sourceCode: SourceCode
 ): Node => {
 	let current = unwrapExpression(node);
-	let guarded = !entersCycle;
 
 	while (current.type === 'Identifier') {
 		const binding = findInLookupScope(
@@ -442,33 +371,15 @@ const followConstBindings = (
 
 		const init = getConstDefInit(binding.def);
 
-		if (!init) {
+		if (!init || isReadBeforeInit(current, binding.def.node, sourceCode)) {
 			return current;
 		}
 
-		if (guarded && closesCycle(current, binding.variable, sourceCode)) {
-			return current;
-		}
-
-		guarded = true;
 		current = init;
 	}
 
 	return current;
 };
-
-// Follows `const` bindings so a hoisted constant (`const base = 'flex'`) is
-// analyzed as its value. Returns the original node when it doesn't resolve to
-// a readable const, or when reading it there closes a reference cycle
-// (`const list = ['flex', list]`).
-export const resolveStaticValue = (node: Node, sourceCode: SourceCode): Node =>
-	followConstBindings(node, sourceCode, false);
-
-// Like `resolveStaticValue`, but a `const` is read even where that closes a
-// cycle (`const a = { ...a }`), for a caller that tracks the values it has
-// entered and stops at one itself.
-export const resolveEnteredValue = (node: Node, sourceCode: SourceCode): Node =>
-	followConstBindings(node, sourceCode, true);
 
 // A config container (`variants`, a variant's value record, a compound array,
 // …) read through `const` bindings, like a class value is. Undefined stays

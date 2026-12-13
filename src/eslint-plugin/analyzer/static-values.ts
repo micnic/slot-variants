@@ -8,7 +8,7 @@ import type {
 	SpreadElement
 } from 'estree';
 import { getKeyName } from './config-keys.ts';
-import { resolveEnteredValue, resolveStaticValue } from './const-bindings.ts';
+import { resolveStaticValue } from './const-bindings.ts';
 import {
 	collectSlotKeyedProperties,
 	getConfigProperties
@@ -189,7 +189,7 @@ const forEachConfigProperty = (
 			continue;
 		}
 
-		const spread = resolveEnteredValue(prop.argument, context.sourceCode);
+		const spread = resolveStaticValue(prop.argument, context.sourceCode);
 
 		if (spread.type !== 'ObjectExpression') {
 			reportDynamic(context, prop);

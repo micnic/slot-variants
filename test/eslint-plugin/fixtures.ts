@@ -455,17 +455,6 @@ writeFixture(
 // Markup under a script's name, which reads as nothing either way.
 writeFixture('ui/markup.js', '<b>text</b>\n');
 
-// A module with no extension.
-writeFixture(
-	'ui/bare',
-	`${IMPORT}const bare = sv({ base: 'p-2', variants: {} });
-
-	export function Bare({ className }) {
-		return bare({ class: className });
-	}
-	`
-);
-
 writeFixture(
 	'ui/svelte-ts-barrel.ts',
 	"export type Size = 'sm' | 'lg';\nexport { default as Chip } from './Chip.svelte';\n"

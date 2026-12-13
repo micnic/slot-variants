@@ -140,29 +140,19 @@ const removeRangeKeepingComments = (
 	return fixer.removeRange(range);
 };
 
-// `node` with the parentheses wrapping it, which go with it when it's removed.
-// An element of a list with others always has a comma on one side, so a `(`
-// and a `)` around it are its own.
+// `node` with the tokens on either side of it. A parenthesized element has no
+// comma beside it, so it's left unfixed.
 const getListElement = (
 	fixer: Rule.RuleFixer,
 	sourceCode: SourceCode,
 	node: Node
 ): ListElement => {
 	const tokens = getListTokens(sourceCode, node);
-	let range = sourceCode.getRange(node);
-	let before = tokens.before(node);
-	let after = tokens.after(node);
-
-	while (isToken(before, '(') && isToken(after, ')')) {
-		range = [before.range[0], after.range[1]];
-		before = tokens.before(before);
-		after = tokens.after(after);
-	}
 
 	return {
-		range,
-		before,
-		after,
+		range: sourceCode.getRange(node),
+		before: tokens.before(node),
+		after: tokens.after(node),
 		remove: (removed) =>
 			removeRangeKeepingComments(
 				fixer,
@@ -230,7 +220,7 @@ export const removeFromList = (
 		return remove([start, spacesEnd]);
 	}
 
-	/* c8 ignore next 3 -- a trailing element always has a comma before it */
+	// A parenthesized element has a parenthesis on both sides instead.
 	if (!isToken(before, ',')) {
 		return null;
 	}

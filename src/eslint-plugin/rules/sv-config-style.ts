@@ -340,22 +340,16 @@ const isStaticallyMovableValue = (node: Node): boolean => {
 	);
 };
 
+// Null for an empty object, which `no-empty-classes` reports already.
 const insertAsFirstPropertyFix = (
 	fixer: Rule.RuleFixer,
-	sourceCode: SourceCode,
 	obj: ObjectExpression,
 	text: string
-): Rule.Fix => {
+): Rule.Fix | null => {
 	const [first] = obj.properties;
 
 	if (!first) {
-		// An object literal's range always starts at its `{`.
-		const [objStart] = sourceCode.getRange(obj);
-
-		return fixer.insertTextAfterRange(
-			[objStart, objStart + 1],
-			` ${text} `
-		);
+		return null;
 	}
 
 	return fixer.insertTextBefore(first, `${text}, `);
@@ -412,15 +406,17 @@ const buildBaseStyleFix = (
 			];
 		}
 
-		return [
-			removal,
-			insertAsFirstPropertyFix(
-				fixer,
-				sourceCode,
-				insertInto,
-				`base: ${valueText}`
-			)
-		];
+		const insertion = insertAsFirstPropertyFix(
+			fixer,
+			insertInto,
+			`base: ${valueText}`
+		);
+
+		if (insertion === null) {
+			return null;
+		}
+
+		return [removal, insertion];
 	};
 };
 
