@@ -120,6 +120,30 @@ try {
 		].join('\n')
 	);
 
+	// A library exporting components must be able to emit declarations for
+	// them, and a component read back from those declarations still extends.
+	writeFileSync(
+		join(consumerDirectory, 'library.ts'),
+		[
+			"import { sv } from 'slot-variants';",
+			"export const button = sv({ slots: { icon: 'icon' }, variants: { size: { sm: 'sm', lg: 'lg' } }, requiredVariants: ['size'] });",
+			"export const iconButton = sv({ extend: button, variants: { tone: { muted: 'muted' } } });",
+			''
+		].join('\n')
+	);
+	writeFileSync(
+		join(consumerDirectory, 'consumer-declarations.ts'),
+		[
+			"import { sv } from 'slot-variants';",
+			"import { iconButton } from './declarations/library.js';",
+			"const extended = sv({ extend: iconButton, variants: { width: { full: 'w-full' } } });",
+			"void extended({ size: 'sm', tone: 'muted', width: 'full' }).icon;",
+			'// @ts-expect-error size stays required through the declarations',
+			"void extended({ tone: 'muted' });",
+			''
+		].join('\n')
+	);
+
 	run('node', ['esm.mjs'], consumerDirectory);
 	run('node', ['commonjs.cjs'], consumerDirectory);
 
@@ -145,8 +169,44 @@ try {
 		}
 	}
 
+	for (const compiler of compilers) {
+		const options = [
+			'--strict',
+			'--skipLibCheck',
+			'--target',
+			'ES2022',
+			'--module',
+			'NodeNext',
+			'--moduleResolution',
+			'NodeNext'
+		];
+
+		rmSync(join(consumerDirectory, 'declarations'), {
+			recursive: true,
+			force: true
+		});
+		run(
+			process.execPath,
+			[
+				compiler,
+				...options,
+				'--declaration',
+				'--emitDeclarationOnly',
+				'--outDir',
+				'declarations',
+				'library.ts'
+			],
+			consumerDirectory
+		);
+		run(
+			process.execPath,
+			[compiler, ...options, '--noEmit', 'consumer-declarations.ts'],
+			consumerDirectory
+		);
+	}
+
 	console.log(
-		'Packed package passed ESM, CommonJS, plugin, type (TypeScript 6 and 7), and contents checks.'
+		'Packed package passed ESM, CommonJS, plugin, type (TypeScript 6 and 7), declaration emit, and contents checks.'
 	);
 } finally {
 	rmSync(temporaryDirectory, { recursive: true, force: true });

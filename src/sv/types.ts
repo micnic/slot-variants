@@ -1,8 +1,5 @@
 import { type ClassValue } from '../cn.ts';
 
-// Keys the type-only record of a component's maps, read by `extend`.
-declare const componentTypes: unique symbol;
-
 type Prettify<T> = {
 	[K in keyof T]: T[K];
 } & {};
@@ -501,8 +498,10 @@ type EmptyComponentTypes = {
 // ancestors' own configs, each once and in merge order, then its own.
 type ComponentLayers = readonly ComponentTypes[];
 
+// A string key, so a consumer's declaration file can name it when it emits
+// the type of an exported component.
 export type ExtendInput = AnyFn & {
-	readonly [componentTypes]: ComponentLayers;
+	readonly '~types': ComponentLayers;
 };
 
 type MergedKeys<A, B> = StringKeyof<A> | StringKeyof<B>;
@@ -603,7 +602,7 @@ type MergeComponentTypes<A extends ComponentTypes, B extends ComponentTypes> = {
 };
 
 type LayersOf<T> = T extends {
-	readonly [componentTypes]: infer L extends ComponentLayers;
+	readonly '~types': infer L extends ComponentLayers;
 }
 	? L
 	: [];
@@ -927,7 +926,7 @@ type VariantFn<
 > = {
 	(...args: VariantFnArgs<S, G, V, P, R>): ReturnValue<S, G, V, P, M, R>;
 	/** Type-only: the layers a component extending this one merges. */
-	readonly [componentTypes]: L;
+	readonly '~types': L;
 } & (I extends true ? IntrospectionValues<S, G, V, P, M, R> : unknown);
 
 // A class value `sv()` takes: a record naming `slots` or `variants` would be
