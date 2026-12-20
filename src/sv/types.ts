@@ -337,8 +337,11 @@ type UnknownPresetVariantCollision<V extends AnyVariants, P> = {
 	};
 };
 
+/** Keys a variant function call reads besides its variants. */
+type CallOptionKey = 'class' | 'className' | 'preset';
+
 /** Keys a variant function or compound entry reads besides its variants. */
-type ReservedVariantName = 'slots' | 'class' | 'className' | 'preset';
+type ReservedVariantName = 'slots' | CallOptionKey;
 
 // A variant named like a reserved key, typed as the reason it's rejected.
 type ReservedVariantCollision<V> = {
@@ -782,11 +785,7 @@ export type ConfigMarker<S, V> = [S | V] extends [undefined]
 	: unknown;
 
 /** Props consumed by a variant function rather than forwarded to an element. */
-type VariantPropKeys<V extends AnyVariants> =
-	| StringKeyof<V>
-	| 'class'
-	| 'className'
-	| 'preset';
+type VariantPropKeys<V extends AnyVariants> = StringKeyof<V> | CallOptionKey;
 
 type SplitProps<V extends AnyVariants> = <const T extends object>(
 	props: T
@@ -1142,7 +1141,7 @@ export type VariantProps<T extends AnyFn, E extends string = never> = Prettify<
 		// The props naming a preset are left out with `preset` itself, so a
 		// required variant one sets stays required
 		Exclude<Parameters<T>[0], undefined | { preset: string }>,
-		'class' | 'className' | 'preset' | E
+		CallOptionKey | E
 	>
 >;
 
