@@ -189,24 +189,17 @@ type ReturnValue<
 // The record form of a class value: class names mapped to conditions.
 type ClassRecord = Record<string, unknown>;
 
-// A class record names no slot or group: an object that names one is a slot
-// object, whose every key has to name one.
-type SlotlessClassRecord<
-	S extends MaybeSlots,
-	G extends MaybeGroups<S>,
-	V
-> = Extract<V, ClassRecord> & Partial<Record<SlotTarget<S, G>, never>>;
+type SlotlessClassRecord<T extends string, V> = Extract<V, ClassRecord> &
+	Partial<Record<T, never>>;
 
-// A class value, or one per slot or group: `base` is always a slot, so a
-// config with no `slots` takes a slot object too.
-type SlotValue<S extends MaybeSlots, G extends MaybeGroups<S>, V> =
-	| Partial<Record<SlotTarget<S, G>, V>>
+type SlotValue<T extends string, V> =
+	| Partial<Record<T, V>>
 	| Exclude<V, ClassRecord>
-	| SlotlessClassRecord<S, G, V>;
+	| SlotlessClassRecord<T, V>;
 
 export type Variants<S extends MaybeSlots, G extends MaybeGroups<S>> = Record<
 	string,
-	| Record<string | number, SlotValue<S, G, ConfigClassValue>>
+	| Record<string | number, SlotValue<SlotTarget<S, G>, ConfigClassValue>>
 	| ConfigClassValue
 >;
 
@@ -236,7 +229,9 @@ type CompoundVariants<
 	V extends MaybeVariants<S, G>,
 	P extends MaybePresets<V>
 > = readonly (CompoundConditions<V, P> &
-	EitherClassProp<Exclude<SlotValue<S, G, ConfigClassValue>, undefined>>)[];
+	EitherClassProp<
+		Exclude<SlotValue<SlotTarget<S, G>, ConfigClassValue>, undefined>
+	>)[];
 
 type CompoundSlots<
 	S extends MaybeSlots,
@@ -317,7 +312,7 @@ type MultiSlotFnProps<
 > &
 	EitherClassProp<ClassValue, true>;
 
-export type RuntimeClassValue = SlotValue<Slots, undefined, ClassValue>;
+export type RuntimeClassValue = SlotValue<string, ClassValue>;
 
 export type MaybePresets<V extends AnyVariants> =
 	| Record<string, Partial<VariantPropsInternal<V>>>
@@ -517,7 +512,7 @@ type MergeDefined<A, B, M> = [A] extends [undefined]
 type MergeSlots<A extends MaybeSlots, B extends MaybeSlots> = MergeDefined<
 	A,
 	B,
-	Record<MergedKeys<A, B>, ConfigClassValue>
+	Record<StringKeyof<A> | StringKeyof<B>, ConfigClassValue>
 >;
 
 type GroupEntry<G, K> = K extends keyof G
@@ -694,7 +689,11 @@ type Props<
 	V extends MaybeVariants<S, G>,
 	P extends MaybePresets<V>,
 	R extends RequiredVariants<V>
-> = VariantArgs<V, P, R> & EitherClassProp<SlotValue<S, G, ClassValue>, true>;
+> = VariantArgs<V, P, R> &
+	EitherClassProp<
+		SlotValue<'base' | StringKeyof<S> | StringKeyof<G>, ClassValue>,
+		true
+	>;
 
 // The `introspection` value as written, `undefined` included, so an explicit
 // `undefined` is inferred as such instead of widening to `boolean`.
