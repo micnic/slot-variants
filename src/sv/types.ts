@@ -772,7 +772,7 @@ export type Config<
 	/** Exposes variant metadata and cache controls on the returned function. */
 	introspection?: I;
 	/** Transforms the final class string (or each slot's) before returning. */
-	postProcess?: ((className: string) => string) | undefined;
+	postProcess?: PostProcess | undefined;
 };
 
 /**
@@ -1000,7 +1000,7 @@ export type SVDefaults<
 	/** Exposes variant metadata and cache controls on the returned function. */
 	introspection?: I | undefined;
 	/** Transforms the final class string (or each slot's) before returning. */
-	postProcess?: ((className: string) => string) | undefined;
+	postProcess?: PostProcess | undefined;
 };
 
 /**
