@@ -1170,9 +1170,8 @@ export type VariantValue<
 // The keys a `class` slot object takes: `base` and each slot, plus each group,
 // inherited ones included.
 type SlotClassKey<T extends AnyFn> =
-	| (ReturnType<T> extends string
-			? 'base'
-			: Extract<keyof ReturnType<T>, string>)
+	| 'base'
+	| StringKeyof<ParentTypes<T>['slots']>
 	| StringKeyof<ParentTypes<T>['groups']>;
 
 /**
