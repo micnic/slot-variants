@@ -318,10 +318,8 @@ export type MaybePresets<V extends AnyVariants> =
 	| Record<string, Partial<VariantPropsInternal<V>>>
 	| undefined;
 
-type PresetNameCollision<V extends AnyVariants, P> = {
-	[
-		K in Extract<keyof P, StringKeyof<V>>
-	]: 'Preset name must not match a variant name';
+type NameCollision<T, K, R extends string> = {
+	[X in Extract<keyof T, K>]: R;
 };
 
 // The reason a preset key is rejected, an object type for the same reason as
@@ -342,11 +340,6 @@ type CallOptionKey = 'class' | 'className' | 'preset';
 
 /** Keys a variant function or compound entry reads besides its variants. */
 type ReservedVariantName = 'slots' | CallOptionKey;
-
-// A variant named like a reserved key, typed as the reason it's rejected.
-type ReservedVariantCollision<V> = {
-	[K in Extract<keyof V, ReservedVariantName>]: 'Variant name is reserved';
-};
 
 // The reason a slot object key is rejected. An object type, not a string
 // literal: one clashing with the key's literal value would reduce the whole
@@ -369,35 +362,19 @@ type UnknownTargetCollision<V, K extends string> = {
 		: unknown;
 };
 
-// A variant named like an inherited preset, typed as the reason it's
-// rejected.
-type InheritedPresetCollision<P, V> = {
-	[
-		K in Extract<keyof V, StringKeyof<P>>
-	]: 'Variant name must not match a preset name';
-};
-
 // The groups that name no slot.
 type EmptyGroupKeys<G> = {
 	[K in keyof G]: G[K] extends readonly never[] ? K : never;
 }[keyof G];
 
-// A group named like a slot (`base` included) or naming no slot, typed as the
-// reason it's rejected.
-type GroupNameCollision<S extends MaybeSlots, G> = {
-	[
-		K in Extract<keyof G, SlotKey<S>>
-	]: 'Group name must not match a slot name';
-} & ([EmptyGroupKeys<G>] extends [never]
-	? unknown
-	: { [K in EmptyGroupKeys<G>]: 'Group must name at least one slot' });
-
-// A slot named like an inherited group, typed as the reason it's rejected.
-type InheritedGroupCollision<G, S> = {
-	[
-		K in Extract<keyof S, StringKeyof<G>>
-	]: 'Slot name must not match a group name';
-};
+type GroupNameCollision<S extends MaybeSlots, G> = NameCollision<
+	G,
+	SlotKey<S>,
+	'Group name must not match a slot name'
+> &
+	([EmptyGroupKeys<G>] extends [never]
+		? unknown
+		: { [K in EmptyGroupKeys<G>]: 'Group must name at least one slot' });
 
 export type RuntimeProps = RuntimeVariantState & {
 	class?: RuntimeClassValue;
@@ -720,8 +697,16 @@ export type Config<
 	/** Named variants, each mapping its values to the classes they apply. */
 	variants?:
 		| (V &
-				ReservedVariantCollision<V> &
-				InheritedPresetCollision<ParentTypes<E>['presets'], V> &
+				NameCollision<
+					V,
+					ReservedVariantName,
+					'Variant name is reserved'
+				> &
+				NameCollision<
+					V,
+					StringKeyof<ParentTypes<E>['presets']>,
+					'Variant name must not match a preset name'
+				> &
 				UnknownTargetCollision<
 					V,
 					SlotTarget<ExtendedSlots<E, S>, ExtendedGroups<E, S, G>>
@@ -729,7 +714,12 @@ export type Config<
 		| undefined;
 	/** Named slots with their own classes; the result becomes a slot map. */
 	slots?:
-		| (S & InheritedGroupCollision<ParentTypes<E>['groups'], S>)
+		| (S &
+				NameCollision<
+					S,
+					StringKeyof<ParentTypes<E>['groups']>,
+					'Slot name must not match a group name'
+				>)
 		| undefined;
 	/** Named slot sets usable as slot names; must not reuse a slot name. */
 	groups?: (G & GroupNameCollision<ExtendedSlots<E, S>, G>) | undefined;
@@ -764,7 +754,11 @@ export type Config<
 	/** Named bundles of variant values, picked with the `preset` prop. */
 	presets?:
 		| (P &
-				PresetNameCollision<ExtendedVariants<E, S, G, V>, P> &
+				NameCollision<
+					P,
+					StringKeyof<ExtendedVariants<E, S, G, V>>,
+					'Preset name must not match a variant name'
+				> &
 				UnknownPresetVariantCollision<ExtendedVariants<E, S, G, V>, P>)
 		| undefined;
 	/** How many prop combinations' classes are cached. Defaults to 256. */
