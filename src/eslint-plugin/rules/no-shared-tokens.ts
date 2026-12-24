@@ -131,18 +131,10 @@ export const noSharedTokens: Rule.RuleModule = {
 		schema: [],
 		messages: {
 			shared: 'Class "{{token}}" appears in every value of variant "{{variant}}" for slot "{{slot}}" — lift it out of the variant.',
-			liftSharedOrder:
-				'Lift the classes every value of variant "{{variant}}" shares into slot "{{slot}}" (with a merging postProcess, they then come before the classes of the variants after it, which may change which conflicting class wins).',
 			moveCompoundClass:
 				'Move this entry\'s class onto variant "{{key}}"\'s value (with a merging postProcess, it then comes before the classes of the variants after it, which may change which conflicting class wins).',
-			liftSharedInherited:
-				'Lift the classes every value of variant "{{variant}}" shares into slot "{{slot}}" (they then also apply to the values of "{{variant}}" a parent in extend adds).',
-			liftSharedDefaultInherited:
-				'Lift the classes every value of variant "{{variant}}" shares into slot "{{slot}}" (they then also apply when "{{variant}}" is passed as null, and to the values of "{{variant}}" a parent in extend adds).',
-			liftSharedExtended:
-				'Lift the classes every value of variant "{{variant}}" shares into slot "{{slot}}" (a component extending this one then also applies them to the values of "{{variant}}" it adds, and when "{{variant}}" is null there).',
 			liftShared:
-				'Lift the classes every value of variant "{{variant}}" shares into slot "{{slot}}" (they then also apply when "{{variant}}" is passed as null).',
+				'Lift the classes every value of variant "{{variant}}" shares into slot "{{slot}}" (they then also apply when "{{variant}}" is null or takes a value added through extend, and come before the classes of later variants, which a merging postProcess may let win).',
 			singleKeyCompound:
 				'This {{kind}} entry only matches variant "{{key}}" ({{value}}) — move its class onto that variant\'s value instead of using {{kind}}.'
 		}

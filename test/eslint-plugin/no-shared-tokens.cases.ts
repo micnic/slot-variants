@@ -415,7 +415,7 @@ export const NO_SHARED_TOKENS_INVALID = [
 				...shared('p-2', 'size'),
 				suggestions: [
 					{
-						messageId: 'liftSharedOrder',
+						messageId: 'liftShared',
 						data: { variant: 'size', slot: 'base' },
 						output:
 							IMPORT +
@@ -437,7 +437,7 @@ export const NO_SHARED_TOKENS_INVALID = [
 				...shared('p-2', 'size'),
 				suggestions: [
 					{
-						messageId: 'liftSharedOrder',
+						messageId: 'liftShared',
 						data: { variant: 'size', slot: 'base' },
 						output:
 							IMPORT_CREATE_SV +
@@ -459,7 +459,7 @@ export const NO_SHARED_TOKENS_INVALID = [
 				...shared('p-2', 'size'),
 				suggestions: [
 					{
-						messageId: 'liftSharedOrder',
+						messageId: 'liftShared',
 						data: { variant: 'size', slot: 'base' },
 						output:
 							IMPORT_CREATE_SV +
@@ -1384,7 +1384,7 @@ export const NO_SHARED_TOKENS_INVALID = [
 				...shared('rounded', 'size'),
 				suggestions: [
 					{
-						messageId: 'liftSharedInherited',
+						messageId: 'liftShared',
 						data: { variant: 'size', slot: 'base' },
 						output:
 							IMPORT +
@@ -1396,8 +1396,8 @@ export const NO_SHARED_TOKENS_INVALID = [
 		)
 	},
 	{
-		// A defaulted variant of a config extending others: the suggestion
-		// names both what `null` and what a parent's values change.
+		// A defaulted variant of a config extending others is offered as a
+		// suggestion only too.
 		code:
 			IMPORT +
 			"const parent = sv({ variants: { size: { xl: 'text-xl' } } }); sv({ extend: parent, variants: { size: { sm: 'rounded p-1', lg: 'rounded p-4' } }, defaultVariants: { size: 'sm' } });",
@@ -1407,7 +1407,7 @@ export const NO_SHARED_TOKENS_INVALID = [
 				...shared('rounded', 'size'),
 				suggestions: [
 					{
-						messageId: 'liftSharedDefaultInherited',
+						messageId: 'liftShared',
 						data: { variant: 'size', slot: 'base' },
 						output:
 							IMPORT +
@@ -1462,7 +1462,7 @@ export const NO_SHARED_TOKENS_INVALID = [
 				...shared('x', 'size'),
 				suggestions: [
 					{
-						messageId: 'liftSharedExtended',
+						messageId: 'liftShared',
 						data: { variant: 'size', slot: 'base' },
 						output:
 							IMPORT +

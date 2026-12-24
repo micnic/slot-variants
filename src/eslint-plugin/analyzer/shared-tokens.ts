@@ -99,16 +99,12 @@ type SharedTokensScope = {
 	slotNames: ReadonlySet<string>;
 	getTarget: (slot: string) => SharedTokensTarget | null;
 	canEdit: (node: Node) => boolean;
-	// A merging `postProcess` keeps the last of two conflicting classes, so
-	// moving classes earlier may change which one wins: the fixes that do
-	// are then offered as suggestions only.
+	// Whether a fix may change what some call applies, and is then offered
+	// as a suggestion only: a merging `postProcess` keeps the last of two
+	// conflicting classes, so moving classes earlier may change which one
+	// wins, and a parent in `extend`, or a config extending this one, may
+	// add values to a variant, which a lift would then also reach.
 	suggestOnly: boolean;
-	// True where a parent in `extend` may add values to a variant, which a
-	// lift would then also reach.
-	inherits: boolean;
-	// True where a config extending this one may add values to a variant, or
-	// let it be `null`, which a lift would then also reach.
-	extended: boolean;
 };
 
 type SharedTokensFixPlan = {
@@ -362,46 +358,16 @@ const applySharedTokensFixPlan = (
 };
 
 // A required variant always applies one of its values, so lifting the shared
-// tokens leaves every output unchanged and is safe as an autofix. A defaulted
-// one doesn't — `null` skips the default, and the lifted tokens would then
-// apply where they didn't before — so the lift is only offered as a
-// suggestion. So is a lift in a config extending others, whose values of the
-// variant it can't see, or one others in the file extend, which may add values
-// or a default of their own.
-const getLiftMessageId = (
-	coverage: VariantCoverage,
-	{ suggestOnly, inherits, extended }: SharedTokensScope
-): string | null => {
-	if (extended) {
-		return 'liftSharedExtended';
-	}
-
-	// Both caveats hold for a defaulted variant of a config extending others
-	if (coverage === 'default' && inherits) {
-		return 'liftSharedDefaultInherited';
-	}
-
-	if (coverage === 'default') {
-		return 'liftShared';
-	}
-
-	if (inherits) {
-		return 'liftSharedInherited';
-	}
-
-	if (suggestOnly) {
-		return 'liftSharedOrder';
-	}
-
-	return null;
-};
-
+// tokens leaves every output unchanged and is safe as an autofix, unless the
+// scope only allows suggestions. A defaulted one doesn't — `null` skips the
+// default, and the lifted tokens would then apply where they didn't before —
+// so the lift is only offered as a suggestion.
 const getSharedTokensRemedy = (
 	plan: SharedTokensFixPlan | null,
 	coverage: VariantCoverage,
 	variantKey: string,
 	slot: string,
-	scope: SharedTokensScope
+	{ suggestOnly }: SharedTokensScope
 ): EntryRemedy => {
 	if (plan === null) {
 		return {};
@@ -409,14 +375,19 @@ const getSharedTokensRemedy = (
 
 	const fix: Rule.ReportFixer = (fixer) =>
 		applySharedTokensFixPlan(fixer, plan);
-	const messageId = getLiftMessageId(coverage, scope);
 
-	if (messageId === null) {
+	if (coverage === 'required' && !suggestOnly) {
 		return { fix };
 	}
 
 	return {
-		suggest: [{ messageId, data: { variant: variantKey, slot }, fix }]
+		suggest: [
+			{
+				messageId: 'liftShared',
+				data: { variant: variantKey, slot },
+				fix
+			}
+		]
 	};
 };
 
@@ -876,12 +847,10 @@ export const analyzeSharedTokens = (
 		return isWithinNode(sourceCode, node, configNode);
 	};
 
-	// A parent in `extend` may pass on a merging `postProcess` too.
-	const inherits = isDefinedValue(config.get('extend'), sourceCode);
 	const suggestOnly =
 		inheritsPostProcess ||
-		inherits ||
 		extended ||
+		isDefinedValue(config.get('extend'), sourceCode) ||
 		isDefinedValue(config.get('postProcess'), sourceCode);
 
 	const baseNode = config.get('base');
@@ -955,9 +924,7 @@ export const analyzeSharedTokens = (
 		slotNames,
 		getTarget,
 		canEdit,
-		suggestOnly,
-		inherits,
-		extended
+		suggestOnly
 	};
 
 	for (const kind of COMPOUND_KINDS) {

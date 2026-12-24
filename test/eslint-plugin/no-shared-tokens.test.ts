@@ -75,7 +75,7 @@ t.test('no-shared-tokens reads an extend through type-only wrappers', (t) => {
 							messageId: 'shared',
 							suggestions: [
 								{
-									messageId: 'liftSharedExtended',
+									messageId: 'liftShared',
 									output: `${IMPORT}const P = ${parent("base: 'x', ", 'a', 'b')};${rest}`
 								}
 							]
@@ -165,7 +165,7 @@ t.test('no-shared-tokens reads a config a Vue template uses', (t) => {
 							...shared('p-2', 'size'),
 							suggestions: [
 								{
-									messageId: 'liftSharedExtended',
+									messageId: 'liftShared',
 									data: { variant: 'size', slot: 'base' },
 									output: extended(
 										config("base: 'p-2', ", 'a', 'b')
