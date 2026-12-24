@@ -115,7 +115,6 @@ export type VariantData = {
 	stride: number;
 	values: NormalizedVariantValues;
 	defaultValue: RuntimeDefaultVariant;
-	inherited: boolean;
 	required: boolean;
 };
 

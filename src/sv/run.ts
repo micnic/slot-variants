@@ -2,7 +2,6 @@ import { cn, type ClassValue } from '../cn.ts';
 import {
 	applyValueToSlotClasses,
 	coerceVariantKeyValue,
-	getOwn,
 	getOwnOrThrow,
 	getSlotFragmentTables,
 	getTargetSlots,
@@ -89,7 +88,6 @@ type CompiledRunContext = {
 	resolvePreset: ResolvePreset;
 	missingVariant: typeof createMissingVariantError;
 	invalidValue: typeof createInvalidValueError;
-	hasOwn: typeof hasOwn;
 };
 
 type ResolvedVariant = {
@@ -101,7 +99,7 @@ type ResolvedVariant = {
 // A table lookup can't miss, and `join()` would skip a miss anyway.
 type SlotParts = (string | undefined)[];
 
-const { entries, hasOwn, keys, values } = Object;
+const { entries, keys, values } = Object;
 
 const missingValueId = -2;
 const unknownValueId = -1;
@@ -125,25 +123,12 @@ export const resolvePresetValues = (
 	return getOwnOrThrow(presets, presetName, `Invalid preset "${presetName}"`);
 };
 
-// Props and presets are plain objects, so a variant named like an
-// `Object.prototype` member (`toString`) is read as an own property only.
-export const readVariantState = <T>(
-	state: Record<string, T>,
-	variant: VariantData
-): T | undefined => {
-	if (variant.inherited) {
-		return getOwn(state, variant.key);
-	}
-
-	return state[variant.key];
-};
-
 const resolveVariantValue = (
 	variant: VariantData,
 	props: RuntimeVariantState,
 	presetValues: ResolvedVariantState | undefined
 ) => {
-	const propValue = readVariantState(props, variant);
+	const propValue = props[variant.key];
 
 	if (propValue === null) {
 		return undefined;
@@ -154,7 +139,7 @@ const resolveVariantValue = (
 	}
 
 	if (presetValues !== undefined) {
-		const presetValue = readVariantState(presetValues, variant);
+		const presetValue = presetValues[variant.key];
 
 		// A defined preset value takes precedence over the default value.
 		if (presetValue !== undefined) {
@@ -406,18 +391,8 @@ const getVariantSource = (
 	const value = `v${index}`;
 	const fallbacks: string[] = [];
 
-	// Only a variant named like an `Object.prototype` member pays for an
-	// own-property check; every other read stays a plain lookup.
-	let propRead = `let ${value} = p[${key}];`;
-	let presetCheck = 'pv !== undefined';
-
-	if (variant.inherited) {
-		propRead = `let ${value}; if (hasOwn(p, ${key})) ${value} = p[${key}];`;
-		presetCheck += ` && hasOwn(pv, ${key})`;
-	}
-
 	if (plan.hasPresets) {
-		fallbacks.push(`if (${presetCheck}) ${value} = pv[${key}];`);
+		fallbacks.push(`if (pv !== undefined) ${value} = pv[${key}];`);
 	}
 
 	if (defaultValue !== undefined) {
@@ -438,7 +413,7 @@ const getVariantSource = (
 	);
 
 	return [
-		propRead,
+		`let ${value} = p[${key}];`,
 		`if (${value} === undefined) { ${fallbacks.join(' ')} } else if (${value} === null) { ${value} = undefined; }`,
 		`let i${index};`,
 		`switch (${value}) { ${cases.join(' ')} }`
@@ -617,7 +592,7 @@ const getRunSource = (config: CompiledConfig, plan: RunPlan) => {
 
 	return [
 		'"use strict";',
-		'const { cache, cacheReturn, variants: vd, tables: t, merge, postProcess: pp, resolvePreset, missingVariant, invalidValue, hasOwn } = ctx;',
+		'const { cache, cacheReturn, variants: vd, tables: t, merge, postProcess: pp, resolvePreset, missingVariant, invalidValue } = ctx;',
 		...locals,
 		'return (p) => {',
 		presetSource,
@@ -810,8 +785,7 @@ export const createRun = (config: CompiledConfig, plan: RunPlan): RunFn => {
 		resolvePreset: (presetName) =>
 			resolvePresetValues(config.presets, presetName),
 		missingVariant: createMissingVariantError,
-		invalidValue: createInvalidValueError,
-		hasOwn
+		invalidValue: createInvalidValueError
 	};
 
 	try {

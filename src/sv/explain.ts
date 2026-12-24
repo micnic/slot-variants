@@ -6,7 +6,6 @@ import {
 	matchCompounds,
 	mergeClassPropIntoResult,
 	readSlot,
-	readVariantState,
 	resolvePresetValues,
 	resolveVariants,
 	type RunPlan
@@ -52,14 +51,11 @@ const getValueOrigin = (
 		return 'unset';
 	}
 
-	if (readVariantState(props, variant) !== undefined) {
+	if (props[variant.key] !== undefined) {
 		return 'prop';
 	}
 
-	if (
-		presetValues !== undefined &&
-		readVariantState(presetValues, variant) !== undefined
-	) {
+	if (presetValues !== undefined && presetValues[variant.key] !== undefined) {
 		return 'preset';
 	}
 

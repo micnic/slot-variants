@@ -126,8 +126,8 @@ const resolveCompoundMatcherExpected = (
 };
 
 /**
- * A record's own value for `key`. Config records and props are plain objects,
- * so a lookup alone would read `Object.prototype` members (`toString`).
+ * A record's own value for `key`. Config records are plain objects, so a
+ * lookup alone would read `Object.prototype` members (`toString`).
  */
 export const getOwn = <T>(record: Record<string, T>, key: string) => {
 	if (!hasOwn(record, key)) {
@@ -312,7 +312,6 @@ const createVariantData = (
 				stride,
 				values: variantValues,
 				defaultValue: getOwn(defaultVariants, variantKey),
-				inherited: variantKey in Object.prototype,
 				required: required.has(variantKey)
 			};
 

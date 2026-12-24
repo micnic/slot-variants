@@ -87,7 +87,7 @@ const addOuterPresetValues = (
 	}
 
 	for (const [key, value] of entries(presetValues)) {
-		if (getOwn(mergedProps, key) === undefined) {
+		if (mergedProps[key] === undefined) {
 			mergedProps[key] = value;
 		}
 	}
