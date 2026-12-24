@@ -4,7 +4,6 @@ import { isClassValueOnly } from './class-positions.ts';
 import { getKeyName } from './config-keys.ts';
 import { resolveStaticValue } from './const-bindings.ts';
 import {
-	getInnerText,
 	getQuasiInnerRange,
 	getQuasiText,
 	getStaticStringText,
@@ -32,19 +31,6 @@ type SvConfigValueChecker = (check: RedundantSpacesCheck, node: Node) => void;
 // A quasi's text range inside its delimiters, and the text it should hold.
 type QuasiRewrite = { range: AST.Range; text: string };
 
-// Whether `text` holds only characters the literal's `raw` text already holds
-// as written. Rewritten from the cooked value, an escape that isn't a
-// separator would become a raw character (a NUL, a BOM, a line separator).
-const writesOnlyRawChars = (raw: string, text: string): boolean => {
-	for (const char of text) {
-		if (char !== ' ' && !raw.includes(char)) {
-			return false;
-		}
-	}
-
-	return true;
-};
-
 // Highlights the whole literal: span-level reports would need to chase
 // raw-text/escape-sequence mismatches. Not `fixable`, it is reported alone, as
 // is one other code reads too (a `const` it reads beside class values), which
@@ -67,15 +53,7 @@ const reportRedundantSpaces = (
 		node,
 		messageId: 'redundant',
 		fix: (fixer) => {
-			if (
-				!fixable ||
-				rewrite === null ||
-				!isClassValueOnly(node, ctx) ||
-				!writesOnlyRawChars(
-					getInnerText(context.sourceCode, node),
-					rewrite.nextText
-				)
-			) {
+			if (!fixable || rewrite === null || !isClassValueOnly(node, ctx)) {
 				return null;
 			}
 

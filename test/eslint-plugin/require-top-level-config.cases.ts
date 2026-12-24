@@ -42,16 +42,9 @@ export const REQUIRE_TOP_LEVEL_CONFIG_VALID = [
 	IMPORT_CN + "class A { c = cn('flex'); }",
 	// A createSV() factory call in an instance field compiles nothing either.
 	IMPORT_CREATE_SV + 'class A { make = createSV({ cacheSize: 512 }); }',
-	// A `for` loop's initializer and the object a `for…in`/`for…of` loop
-	// iterates are evaluated once.
-	IMPORT + 'for (let b = sv({ variants: {} }); b; ) {}',
-	IMPORT + 'for (const k in sv({ variants: {} })) {}',
 	// A top-level immediately invoked function runs once.
 	IMPORT + 'const b = (() => sv({ variants: {} }))();',
 	IMPORT + 'const b = (function () { return sv({ variants: {} }); })();',
-	// So does one invoked through `.call()`.
-	IMPORT +
-		'const b = (function () { return sv({ variants: {} }); }).call(this);',
 	// `void 0` is `undefined`: neither key is set, so this is a class list.
 	IMPORT + "function f() { return sv({ slots: void 0, base: 'x' }); }",
 	// A spread no object literal can be read from leaves the call a class
@@ -176,8 +169,12 @@ export const REQUIRE_TOP_LEVEL_CONFIG_INVALID = [
 		errors: [{ messageId: 'loop' }]
 	},
 	{
-		// A loop's test re-runs on every iteration as well.
+		// A loop's header counts as inside it, whichever part of it re-runs.
 		code: IMPORT + 'for (; sv({ variants: {} }); ) {}',
+		errors: [{ messageId: 'loop' }]
+	},
+	{
+		code: IMPORT + 'for (const k in sv({ variants: {} })) {}',
 		errors: [{ messageId: 'loop' }]
 	},
 	{
@@ -201,12 +198,10 @@ export const REQUIRE_TOP_LEVEL_CONFIG_INVALID = [
 		errors: [{ messageId: 'nested' }]
 	},
 	{
-		// Nor is one whose method other than `.call()`/`.apply()` is called.
-		code: IMPORT + '(() => sv({ variants: {} })).bind(null);',
-		errors: [{ messageId: 'nested' }]
-	},
-	{
-		code: IMPORT + "(() => sv({ variants: {} }))['call']();",
+		// Nor is one called through a method, `.call()` included.
+		code:
+			IMPORT +
+			'const b = (function () { return sv({ variants: {} }); }).call(this);',
 		errors: [{ messageId: 'nested' }]
 	},
 	{

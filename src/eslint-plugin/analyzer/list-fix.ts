@@ -24,11 +24,11 @@ type TemplateTokenStore = {
 	getCommentsInside: (node: object) => Comment[];
 };
 
-// A list element as written: its range with any parentheses wrapping it, and
-// the tokens on either side of that.
 // Removes a range of the source unless a comment would go with it.
 type RemoveRange = (range: AST.Range) => Rule.Fix | null;
 
+// A list element as written: its range, the tokens on either side of it, and
+// the removal of a range around it.
 type ListElement = {
 	range: AST.Range;
 	before: AST.Token | null;

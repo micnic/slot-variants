@@ -48,8 +48,14 @@ const SVELTE_SCRIPT_ELEMENT = 'SvelteScriptElement';
 // Wraps every Vue template expression: `{{ }}` and directive values alike.
 const VUE_EXPRESSION_CONTAINER = 'VExpressionContainer';
 
-// The methods that invoke the function they're read off on the spot.
-const CALL_METHODS: ReadonlySet<string> = new Set(['call', 'apply']);
+// A loop is taken whole, though a part of its header may run only once.
+const LOOP_TYPES: ReadonlySet<string> = new Set([
+	'ForStatement',
+	'ForInStatement',
+	'ForOfStatement',
+	'WhileStatement',
+	'DoWhileStatement'
+]);
 
 const CLASS_FIELD_TYPES: ReadonlySet<string> = new Set([
 	'PropertyDefinition',
@@ -124,48 +130,6 @@ const isInVueScriptSetup = (
 const isClassField = (node: Node): node is Node & ClassField =>
 	CLASS_FIELD_TYPES.has(node.type);
 
-// Whether `child` is a part of the loop `ancestor` that runs again on every
-// iteration: any but a `for` loop's initializer and the object a `for…in` or
-// `for…of` loop iterates.
-const isRepeatedLoopPart = (ancestor: Node, child: Node): boolean => {
-	if (
-		ancestor.type === 'WhileStatement' ||
-		ancestor.type === 'DoWhileStatement'
-	) {
-		return true;
-	}
-
-	if (ancestor.type === 'ForStatement') {
-		return ancestor.init !== child;
-	}
-
-	if (
-		ancestor.type === 'ForInStatement' ||
-		ancestor.type === 'ForOfStatement'
-	) {
-		return ancestor.right !== child;
-	}
-
-	return false;
-};
-
-// The function a call invokes right where it's written: its callee, through
-// type-only wrappers and a `.call()`/`.apply()` read off it.
-const getInvokedFunction = (callee: Node): Node => {
-	const target = unwrapExpression(callee);
-
-	if (
-		target.type === 'MemberExpression' &&
-		!target.computed &&
-		target.property.type === 'Identifier' &&
-		CALL_METHODS.has(target.property.name)
-	) {
-		return unwrapExpression(target.object);
-	}
-
-	return target;
-};
-
 // Whether a function around a node is invoked right where it's written
 // (`(() => …)()`) by one of the calls around it, so its body runs once, where
 // the call sits. Those calls are only gathered once a function is met.
@@ -177,7 +141,7 @@ const createInvokedCheck = (outward: readonly Node[]): InvokedCheck => {
 			invoked = new Set(
 				outward
 					.filter((node) => node.type === 'CallExpression')
-					.map((call) => getInvokedFunction(call.callee))
+					.map((call) => unwrapExpression(call.callee))
 			);
 		}
 
@@ -209,7 +173,7 @@ const getAncestorReason = (
 		return 'nested';
 	}
 
-	if (isRepeatedLoopPart(ancestor, child)) {
+	if (LOOP_TYPES.has(ancestor.type)) {
 		return 'loop';
 	}
 
