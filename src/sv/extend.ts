@@ -136,24 +136,11 @@ const addPerSlot = (
 	}
 };
 
-// A slot record's classes per slot, in key order.
-const toPerSlot = (
-	record: RawSlotRecord,
-	groups: RuntimeGroups
-): RawSlotRecord => {
-	const perSlot: RawSlotRecord = {};
-
-	addPerSlot(perSlot, record, groups);
-
-	return perSlot;
-};
-
 /**
  * Builds the merge of one variant value's classes: two class values are
- * joined, otherwise both become per-slot records, a class value standing for
- * `base`. Records are joined key by key, which keeps their group keys, unless
- * that leaves a slot with anything but the inherited classes followed by the
- * own ones, each in their own order, in which case both are joined per slot.
+ * joined, otherwise both are joined per slot, a class value standing for
+ * `base` and a group key for its slots. Each slot gets the inherited classes
+ * followed by the own ones, each in their own order.
  */
 const mergeVariantValue =
 	(groups: RuntimeGroups): MergeValue<RawVariantValue> =>
@@ -162,24 +149,10 @@ const mergeVariantValue =
 			return cn(inherited, own);
 		}
 
-		const inheritedRecord = toSlotRecord(inherited);
-		const ownRecord = toSlotRecord(own);
-		const joined = mergeRecords<ConfigClassValue>(cn)(
-			inheritedRecord,
-			ownRecord
-		);
-		const perSlot = toPerSlot(inheritedRecord, groups);
+		const perSlot: RawSlotRecord = {};
 
-		addPerSlot(perSlot, ownRecord, groups);
-
-		const joinedPerSlot = toPerSlot(joined, groups);
-		const keepsOrder = keys(perSlot).every(
-			(slot) => perSlot[slot] === joinedPerSlot[slot]
-		);
-
-		if (keepsOrder) {
-			return joined;
-		}
+		addPerSlot(perSlot, toSlotRecord(inherited), groups);
+		addPerSlot(perSlot, toSlotRecord(own), groups);
 
 		return perSlot;
 	};

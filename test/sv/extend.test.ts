@@ -790,6 +790,32 @@ t.test('introspection types follow the merged values', (t) => {
 	t.end();
 });
 
+t.test('a value both define is introspected per slot', (t) => {
+	const parent = sv({
+		slots: { a: 'a', b: 'b' },
+		groups: { all: ['a', 'b'] },
+		variants: { size: { sm: { all: 'pg' }, lg: { all: 'pl' } } }
+	});
+	const child = sv({
+		extend: parent,
+		variants: { size: { sm: { all: 'cg', a: 'ca' } } },
+		introspection: true
+	});
+
+	t.same(
+		child.variants.size,
+		{ sm: { a: 'pg cg ca', b: 'pg cg' }, lg: { all: 'pl' } },
+		'a group key is replaced by its slots only where both sides meet'
+	);
+	t.same(
+		child({ size: 'sm' }),
+		{ base: '', a: 'a pg cg ca', b: 'b pg cg' },
+		'the same classes are applied'
+	);
+
+	t.end();
+});
+
 t.test('grandchildren inherit the merged config', (t) => {
 	const root = sv('btn', { variants: { size: { sm: 'text-sm' } } });
 	const middle = sv('inline-flex', {
