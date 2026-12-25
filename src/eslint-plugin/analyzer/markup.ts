@@ -1,5 +1,6 @@
 import type { Rule, SourceCode } from 'eslint';
 import type { Expression, Identifier, Node } from 'estree';
+import { unwrapExpression } from './const-bindings.ts';
 import { isSeparatedText } from './literals.ts';
 import { createBaseContext, pushTokensFromText } from './token-extraction.ts';
 import type { Entry } from './token-model.ts';
@@ -98,10 +99,14 @@ type SvelteOtherDirective = {
 
 type SvelteDirective = SvelteClassDirective | SvelteOtherDirective;
 
-// Every other attribute kind svelte-eslint-parser emits on a start tag.
-type SvelteOtherAttribute = {
-	type: 'SvelteSpecialDirective' | 'SvelteStyleDirective';
+// `this={value}`: what a `<svelte:component>` or `<svelte:element>` renders.
+type SvelteThisDirective = {
+	type: 'SvelteSpecialDirective';
+	expression: Expression;
 };
+
+// Every other attribute kind svelte-eslint-parser emits on a start tag.
+type SvelteOtherAttribute = { type: 'SvelteStyleDirective' };
 
 export type SvelteStartTag = {
 	type: 'SvelteStartTag';
@@ -110,6 +115,7 @@ export type SvelteStartTag = {
 		| SvelteShorthandAttribute
 		| SvelteSpreadAttribute
 		| SvelteDirective
+		| SvelteThisDirective
 		| SvelteOtherAttribute
 	>;
 };
@@ -132,7 +138,7 @@ type SvelteElement = {
 	name:
 		| { type: 'Identifier'; name: string }
 		| SvelteMemberName
-		| { type: 'SvelteName' };
+		| { type: 'SvelteName'; name: string };
 	startTag: SvelteStartTag;
 };
 
@@ -181,7 +187,16 @@ export type MarkupNode =
 	| SvelteElement
 	| VElement;
 
+/**
+ * A component as an element names it (`Button`, `UI.Button`), and the name it
+ * starts with, which is looked up where it's written.
+ */
+export type ComponentReference = { name: string; root: Identifier };
+
 export const CLASS_ATTRIBUTES = new Set(['class', 'className']);
+
+// The tags of the Vue element that renders the component its `is` names.
+const VUE_DYNAMIC_TAGS = new Set(['component', 'Component']);
 
 // The tags a Vue template's root may be that render no element of their own.
 const VUE_FRAGMENT_TAGS = new Set(['template', 'slot']);
@@ -302,12 +317,8 @@ export const hasIsolatedSvelteParts = (attribute: SvelteAttribute): boolean =>
 
 // `UI.Button` for a member read off a name, null for one read off another
 // member: only a namespace import's direct members are resolved.
-const getDottedName = (
-	node: JsxMemberName | SvelteMemberName
-): string | null => {
-	const { object, property } = node;
-
-	if (object.type !== 'JSXIdentifier' && object.type !== 'Identifier') {
+const getDottedName = ({ object, property }: JsxMemberName): string | null => {
+	if (object.type !== 'JSXIdentifier') {
 		return null;
 	}
 
@@ -349,42 +360,78 @@ export const getJsxComponentName = (node: JsxOpeningElement): string | null => {
 };
 
 /**
- * The name a Svelte component element's tag starts with (`UI` of
- * `<UI.Button>`), which is looked up where the element is written. Null for
- * a host element, or a member of a member.
+ * The component a value handed to a dynamic element names, `Button` or
+ * `UI.Button`. Null for any other expression, as it may pick one at runtime.
  */
-export const getSvelteTagRoot = (node: SvelteElement): Identifier | null => {
-	const { name } = node;
+export const getComponentReference = (
+	value: Node
+): ComponentReference | null => {
+	const node = unwrapExpression(value);
 
-	if (name.type === 'Identifier') {
-		return name;
+	if (node.type === 'Identifier') {
+		return { name: node.name, root: node };
 	}
 
 	if (
-		name.type === 'SvelteMemberExpressionName' &&
-		name.object.type === 'Identifier'
+		node.type !== 'MemberExpression' ||
+		node.computed ||
+		node.object.type !== 'Identifier' ||
+		node.property.type !== 'Identifier'
 	) {
-		return name.object;
-	}
-
-	return null;
-};
-
-/**
- * The component a Svelte element renders, named as written (`Button`,
- * `UI.Button`), or null for a host element or a deeper member.
- */
-export const getSvelteComponentName = (node: SvelteElement): string | null => {
-	// A component's name is never a `SvelteName`, which narrows it here.
-	if (node.kind !== 'component' || node.name.type === 'SvelteName') {
 		return null;
 	}
 
-	if (node.name.type === 'Identifier') {
-		return node.name.name;
+	return {
+		name: `${node.object.name}.${node.property.name}`,
+		root: node.object
+	};
+};
+
+// The component a `<svelte:component this={Button}>` names.
+const getSvelteDynamicComponent = ({
+	attributes
+}: SvelteStartTag): ComponentReference | null => {
+	const directive = attributes.find(
+		(attribute) => attribute.type === 'SvelteSpecialDirective'
+	);
+
+	/* c8 ignore next 3 -- the parser requires a `this` */
+	if (directive === undefined) {
+		return null;
 	}
 
-	return getDottedName(node.name);
+	return getComponentReference(directive.expression);
+};
+
+/**
+ * The component a Svelte element renders, by its tag or as a
+ * `<svelte:component>`. Null for a host element or a deeper member.
+ */
+export const getSvelteComponent = (
+	node: SvelteElement
+): ComponentReference | null => {
+	const { name } = node;
+
+	if (name.type === 'SvelteName') {
+		if (name.name !== 'svelte:component') {
+			return null;
+		}
+
+		return getSvelteDynamicComponent(node.startTag);
+	}
+
+	if (name.type === 'Identifier') {
+		return { name: name.name, root: name };
+	}
+
+	if (name.object.type !== 'Identifier') {
+		return null;
+	}
+
+	return {
+		name: `${name.object.name}.${name.property.name}`,
+		root: name.object
+	};
 };
 
 const capitalize = (word: string): string =>
@@ -428,4 +475,25 @@ export const getVueAttributeName = (node: VAttribute): string | null => {
 	}
 
 	return node.key.argument.name;
+};
+
+/**
+ * What the `is` a Vue `<component>` binds holds, null for any other element
+ * or a static `is`, which names a component registered elsewhere.
+ */
+export const getVueDynamicValue = (node: VElement): Node | null => {
+	if (!VUE_DYNAMIC_TAGS.has(node.rawName)) {
+		return null;
+	}
+
+	for (const attribute of node.startTag.attributes) {
+		if (
+			getVueAttributeName(attribute) === 'is' &&
+			attribute.value?.type === 'VExpressionContainer'
+		) {
+			return attribute.value.expression;
+		}
+	}
+
+	return null;
 };

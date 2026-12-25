@@ -45,12 +45,17 @@ import { canPairParts, createLiteralReporter } from '../analyzer/restyle.ts';
  * function component's first parameter, destructured (with or without a
  * default) or as a whole props object, including one destructured or renamed
  * in the component body (`const { className } = props`) and an object derived
- * from it (Solid's `merge`, `omit`); a wrapper call like `forwardRef()` or
- * `memo()` around the function is looked through. A Svelte or Vue single-file
+ * from it (Solid's `merge`, `omit`, Vue's `toRefs`, Svelte's `$derived`); a
+ * wrapper call like `forwardRef()` or `memo()` around the function is looked
+ * through. A Svelte or Vue single-file
  * component is a component too, its props coming from `$props()`,
  * `defineProps()` (bare or under `withDefaults()`) or `useAttrs()` at the top
  * level of its script, or a Vue component's `props` option, which its
  * template reads by name or off `$props`.
+ *
+ * A dynamic element (Solid's `Dynamic`, Vue's `<component>`, Svelte's
+ * `<svelte:component>`) renders the component it is given by name; one given
+ * any other expression is left alone.
  *
  * A component imported from another module is followed to the file that
  * declares it, through any re-export or barrel file in between. Relative

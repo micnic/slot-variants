@@ -25,6 +25,9 @@ type SingleBinding = {
 	def: Scope.Definition;
 };
 
+// A name a declarator declares, as ESLint records its definition.
+type VariableDefinition = Extract<Scope.Definition, { type: 'Variable' }>;
+
 // Looks a name up from a scope.
 type ScopeFinder<T> = (scope: Scope.Scope, name: string) => T | null;
 
@@ -243,6 +246,17 @@ export const isComponentFunction = (node: {
 	node.type === 'FunctionExpression' ||
 	node.type === 'ArrowFunctionExpression';
 
+// Whether `node` is a Svelte `{@const name = value}` tag, which declares its
+// names as a `const` does.
+const isSvelteConst = (node: { type: string }): boolean =>
+	node.type === 'SvelteConstTag';
+
+// Whether a definition is a `const`'s: a declaration's, or a Svelte
+// `{@const}` tag's.
+const isConstDef = (def: Scope.Definition): def is VariableDefinition =>
+	def.type === 'Variable' &&
+	(def.parent.kind === 'const' || isSvelteConst(def.parent));
+
 // Whether `node` runs later than the code around it: a function body, a class
 // field's value, or a Vue or Svelte template expression.
 const isDeferred = (node: ParentedNode): boolean =>
@@ -255,7 +269,8 @@ const isDeferred = (node: ParentedNode): boolean =>
 // set it: the read is written before the declarator ends, and no deferred
 // code between them puts it off. Such a read throws at runtime, and following
 // it is the only way a chain of `const` reads can loop (`const a = [a]`,
-// `const a = [b]; const b = [a]`), so it's never followed.
+// `const a = [b]; const b = [a]`), so it's never followed. Neither is a read
+// in a Svelte `{@const}` tag of one a later tag declares.
 const isReadBeforeInit = (
 	node: Identifier,
 	declarator: Node,
@@ -268,6 +283,8 @@ const isReadBeforeInit = (
 	}
 
 	const read: ParentedNode = node;
+	const { parent }: ParentedNode = declarator;
+	const isInMarkup = parent != null && isSvelteConst(parent);
 	let current = read.parent;
 
 	while (current && !isDeferred(current)) {
@@ -278,18 +295,14 @@ const isReadBeforeInit = (
 		current = current.parent;
 	}
 
-	return false;
+	return isInMarkup && current != null && isSvelteConst(current);
 };
 
 // The initializer of a `const name = <value>` definition, or null for any other
 // kind of definition — let/var, imports, function parameters — and for a
 // destructuring pattern.
 export const getConstDefInit = (def: Scope.Definition): Node | null => {
-	if (def.type !== 'Variable' || def.parent.kind !== 'const') {
-		return null;
-	}
-
-	if (def.node.id.type !== 'Identifier') {
+	if (!isConstDef(def) || def.node.id.type !== 'Identifier') {
 		return null;
 	}
 
@@ -321,8 +334,7 @@ export const getDestructuredRead = (
 	const { def } = binding;
 
 	if (
-		def.type !== 'Variable' ||
-		def.parent.kind !== 'const' ||
+		!isConstDef(def) ||
 		def.node.id.type !== 'ObjectPattern' ||
 		!def.node.init
 	) {

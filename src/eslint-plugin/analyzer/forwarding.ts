@@ -12,7 +12,7 @@ import type {
 	VariableDeclarator
 } from 'estree';
 import { getOrCreate } from '../map-utils.ts';
-import type { Component } from './components.ts';
+import { type Component, resolveTagBinding } from './components.ts';
 import { getKeyName } from './config-keys.ts';
 import {
 	type ComponentFunction,
@@ -28,12 +28,13 @@ import { getProperties, getStrictProperties } from './properties.ts';
 import {
 	camelize,
 	CLASS_ATTRIBUTES,
+	getComponentReference,
 	getJsxAttributeName,
 	getJsxComponentName,
-	getSvelteComponentName,
-	getSvelteTagRoot,
+	getSvelteComponent,
 	getVueAttributeName,
 	getVueComponentName,
+	getVueDynamicValue,
 	getVueRootElements,
 	hasIsolatedSvelteParts,
 	type JsxAttribute,
@@ -188,13 +189,14 @@ type PropsPattern = {
 // props its pattern destructures, as Solid's `omit()` and `splitProps()` do
 // the ones they name, an object `splitProps()` picks holds only the `picked`
 // ones, and the objects `merge()` merges above the props force their values
-// over the element's.
+// over the element's. Vue's `toRefs()` holds each prop in a ref (`asRefs`).
 type PropsObject = {
 	component: Component;
 	defaults: ReadonlyMap<string, Node>;
 	omitted: ReadonlySet<string>;
 	picked: ReadonlySet<string> | null;
 	forced: ReadonlyMap<string, Node>;
+	asRefs: boolean;
 };
 
 // The keys a `splitProps()` key list names that can be read, and whether
@@ -240,9 +242,20 @@ const PROPS_SOURCES = new Set(['$props', 'defineProps', 'withDefaults']);
 // Calls whose result is a view of the props object they're handed: Solid's
 // `merge()` and `mergeProps()`, which merge objects below or above it, its
 // `omit()`, which leaves out the props it names, and its `splitProps()`, whose
-// parts are read where it's destructured. Any other call handed the props may
-// compute anything from them.
-const PROPS_VIEWS = new Set(['merge', 'mergeProps', 'omit', 'splitProps']);
+// parts are read where it's destructured; Vue's `toRefs()`, which holds each
+// prop in a ref; and Svelte's `$derived()` of the props as they are. Any other
+// call handed the props may compute anything from them.
+const PROPS_VIEWS = new Set([
+	'$derived',
+	'merge',
+	'mergeProps',
+	'omit',
+	'splitProps',
+	'toRefs'
+]);
+
+// The modules Solid's `Dynamic` component is imported from.
+const SOLID_WEB = new Set(['@solidjs/web', 'solid-js/web']);
 
 const NO_DEFAULTS: ReadonlyMap<string, Node> = new Map();
 
@@ -267,7 +280,8 @@ const wholeProps = (
 	defaults,
 	omitted: NO_PROPS,
 	picked: null,
-	forced: NO_DEFAULTS
+	forced: NO_DEFAULTS,
+	asRefs: false
 });
 
 // The read of `prop` off a props object.
@@ -387,10 +401,39 @@ const readPropsPattern = (pattern: ObjectPattern): PropsPattern => {
 	return result;
 };
 
-const isSplitPropsCall = (node: Node): node is CallExpression =>
+// The value of a JSX element's attribute `name`, null when it has none.
+const findJsxAttributeValue = (
+	node: JsxOpeningElement,
+	name: string
+): Node | null => {
+	for (const attribute of node.attributes) {
+		if (
+			attribute.type === 'JSXAttribute' &&
+			getJsxAttributeName(attribute) === name
+		) {
+			return getJsxAttributeValue(attribute);
+		}
+	}
+
+	return null;
+};
+
+// Whether a JSX tag names Solid's `Dynamic`, imported under any name.
+const isSolidDynamic = (tag: string, scope: Scope.Scope): boolean => {
+	const binding = resolveTagBinding(tag, scope);
+
+	return (
+		binding?.kind === 'import' &&
+		binding.source.exportName === 'Dynamic' &&
+		SOLID_WEB.has(binding.source.specifier)
+	);
+};
+
+// Whether `node` calls the function `name`.
+const isCallTo = (node: Node, name: string): node is CallExpression =>
 	node.type === 'CallExpression' &&
 	node.callee.type === 'Identifier' &&
-	node.callee.name === 'splitProps';
+	node.callee.name === name;
 
 // The sites of an element's class attributes, with the props `read` finds
 // it passes, read only for a component's element, once one is asked for.
@@ -677,6 +720,8 @@ export const createForwardingScan = (
 	// The names destructured off a props object that forces their value.
 	const forcedBindings = new Map<Scope.Variable, Node>();
 	const propsObjects = new Map<Scope.Variable, PropsObject>();
+	// The names holding a prop in a Vue ref, destructured off `toRefs()`.
+	const refBindings = new Set<Scope.Variable>();
 	const pending: PendingPosition[] = [];
 	// The class props each read made up for a spread of the props stands for.
 	const spreadReads = new WeakMap<Node, ReadonlySet<string>>();
@@ -782,6 +827,10 @@ export const createForwardingScan = (
 		// A prop the object doesn't hold reads as nothing of the element's
 		if (lacksProp(source, binding.prop)) {
 			return;
+		}
+
+		if (source.asRefs) {
+			refBindings.add(variable);
 		}
 
 		propBindings.set(variable, {
@@ -916,9 +965,10 @@ export const createForwardingScan = (
 	// arguments name.
 	const getPropsView = (
 		{ source, index }: PropsArgument,
-		{ callee, arguments: args }: CallExpression
+		call: CallExpression
 	): PropsObject => {
-		const isOmit = callee.type === 'Identifier' && callee.name === 'omit';
+		const { arguments: args } = call;
+		const isOmit = isCallTo(call, 'omit');
 		const defaults = new Map<string, Node>();
 		const omitted = new Set(source.omitted);
 		const forced = new Map(source.forced);
@@ -948,7 +998,8 @@ export const createForwardingScan = (
 			...source,
 			defaults: new Map([...defaults, ...source.defaults]),
 			omitted,
-			forced
+			forced,
+			asRefs: isCallTo(call, 'toRefs')
 		};
 	};
 
@@ -1131,7 +1182,7 @@ export const createForwardingScan = (
 			return;
 		}
 
-		if (id.type === 'ArrayPattern' && isSplitPropsCall(value)) {
+		if (id.type === 'ArrayPattern' && isCallTo(value, 'splitProps')) {
 			registerSplitProps(declared, id, value, source);
 
 			return;
@@ -1258,10 +1309,72 @@ export const createForwardingScan = (
 		return propReadOf(templateProps, node.name);
 	};
 
+	// The prop a Vue `toRef(props, 'size')` call holds in a ref, with the
+	// default it may be given.
+	const readPropRef = (node: CallExpression): PropRead | null => {
+		const [object, key, fallback] = node.arguments;
+
+		if (
+			!isCallTo(node, 'toRef') ||
+			object === undefined ||
+			key === undefined
+		) {
+			return null;
+		}
+
+		const source = readPropsName(object)?.source ?? null;
+		const prop = getStaticStringText(ctx.resolve(key));
+
+		if (source === null || prop === null || lacksProp(source, prop)) {
+			return null;
+		}
+
+		const read = propReadOf(source, prop);
+
+		return { ...read, defaultValue: read.defaultValue ?? fallback ?? null };
+	};
+
+	// The prop a Vue ref holds, which a script reads through its `.value`.
+	const readRefValue = (ref: Node): PropRead | null => {
+		if (ref.type === 'MemberExpression') {
+			const read = readMember(ref);
+
+			if (read === null || !read.source.asRefs) {
+				return null;
+			}
+
+			return readMemberProp(ref);
+		}
+
+		if (ref.type === 'Identifier') {
+			const variable = ctx.variableOf(ref);
+
+			if (variable !== null && refBindings.has(variable)) {
+				return lookupBinding(propBindings, variable);
+			}
+		}
+
+		const value = ctx.resolve(ref);
+
+		if (value.type !== 'CallExpression') {
+			return null;
+		}
+
+		return readPropRef(value);
+	};
+
 	// The prop a value reads, if it is one.
 	const readProp = (node: Node): PropRead | null => {
 		if (node.type === 'MemberExpression') {
+			if (getMemberKey(node, ctx) === 'value') {
+				return readRefValue(node.object) ?? readMemberProp(node);
+			}
+
 			return readMemberProp(node);
+		}
+
+		if (node.type === 'CallExpression') {
+			return readPropRef(node);
 		}
 
 		if (node.type !== 'Identifier') {
@@ -1986,6 +2099,45 @@ export const createForwardingScan = (
 		});
 	};
 
+	// The component a JSX element renders: the one its tag names, or the one
+	// handed to Solid's `Dynamic`, null when that can't be read.
+	const getJsxRendered = (node: JsxOpeningElement): string | null => {
+		const tag = getJsxComponentName(node);
+		const value = findJsxAttributeValue(node, 'component');
+
+		if (
+			tag === null ||
+			value === null ||
+			!isSolidDynamic(tag, sourceCode.getScope(value))
+		) {
+			return tag;
+		}
+
+		return getComponentReference(value)?.name ?? null;
+	};
+
+	// The component a Vue element renders: the one its tag names, or the one
+	// a `<component>` binds, null when that can't be read or the template
+	// binds its name (`v-for`, `v-slot`).
+	const getVueRendered = (node: VElement): string | null => {
+		const value = getVueDynamicValue(node);
+
+		if (value === null) {
+			return getVueComponentName(node);
+		}
+
+		const reference = getComponentReference(value);
+
+		if (
+			reference === null ||
+			getLookupScope(reference.root, sourceCode) === null
+		) {
+			return null;
+		}
+
+		return reference.name;
+	};
+
 	// The values of a host element's Solid `classList` attributes, whose keys
 	// are classes it adds to its class attribute's. A component is passed
 	// `classList` as a prop like any other.
@@ -2095,12 +2247,9 @@ export const createForwardingScan = (
 				return;
 			}
 
-			const site = createSiteMaker(
-				getJsxComponentName(node),
-				(values) => {
-					readJsxProps(node, values);
-				}
-			);
+			const site = createSiteMaker(getJsxRendered(node), (values) => {
+				readJsxProps(node, values);
+			});
 
 			const classLists = getClassLists(node);
 
@@ -2129,19 +2278,16 @@ export const createForwardingScan = (
 				return;
 			}
 
-			const root = getSvelteTagRoot(node);
-			const site = createSiteMaker(
-				getSvelteComponentName(node),
-				(values) => {
-					readSvelteProps(node.startTag, values);
-				}
-			);
+			const component = getSvelteComponent(node);
+			const site = createSiteMaker(component?.name ?? null, (values) => {
+				readSvelteProps(node.startTag, values);
+			});
 			// A tag is looked up where it's written, as a block or a snippet
 			// may bind its name (`{#each items as Item}`)
 			let scope = moduleScope();
 
-			if (root !== null) {
-				scope = sourceCode.getScope(root);
+			if (component !== null) {
+				scope = sourceCode.getScope(component.root);
 			}
 
 			const { attributes } = node.startTag;
@@ -2228,14 +2374,11 @@ export const createForwardingScan = (
 				return;
 			}
 
-			const site = createSiteMaker(
-				getVueComponentName(node),
-				(values) => {
-					for (const attribute of node.startTag.attributes) {
-						setVueValue(values, attribute);
-					}
+			const site = createSiteMaker(getVueRendered(node), (values) => {
+				for (const attribute of node.startTag.attributes) {
+					setVueValue(values, attribute);
 				}
-			);
+			});
 
 			vueRoots ??= getVueRootElements(sourceCode.ast);
 

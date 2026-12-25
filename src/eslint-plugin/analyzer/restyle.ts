@@ -65,7 +65,7 @@ type PartPaths = {
 export type ClassParts = {
 	styled: StyledClasses[];
 	literals: Entry[];
-	dynamic: Array<Identifier | MemberExpression>;
+	dynamic: Array<Identifier | MemberExpression | CallExpression>;
 	merged: Set<Entry>;
 	paths: PartPaths;
 };
@@ -274,9 +274,11 @@ export const collectParts = (
 		return;
 	}
 
+	// A call may hold a prop too, as Vue's `toRef(props, 'class')` does
 	if (
 		resolved.type === 'Identifier' ||
-		resolved.type === 'MemberExpression'
+		resolved.type === 'MemberExpression' ||
+		resolved.type === 'CallExpression'
 	) {
 		parts.dynamic.push(resolved);
 
